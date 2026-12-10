@@ -1,7 +1,9 @@
-# MLSampling
+# MLSampling <img src="man/figures/logo.png" align="right" width="120" alt="MLSampling package logo" />
 
 [![Latest release](https://img.shields.io/github/v/release/ccarbajal16/MLSampling)](https://github.com/ccarbajal16/MLSampling/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ccarbajal16/MLSampling/blob/master/LICENSE.md)
+[![R 4.3 or later](https://img.shields.io/badge/R-%E2%89%A5%204.3-276DC3?logo=r&logoColor=white)](https://github.com/ccarbajal16/MLSampling/blob/master/DESCRIPTION)
+[![Documentation build](https://github.com/ccarbajal16/MLSampling/actions/workflows/pkgdown.yml/badge.svg?branch=master)](https://github.com/ccarbajal16/MLSampling/actions/workflows/pkgdown.yml)
 
 **Plan where to sample next.** MLSampling is an R package for choosing field sampling sites inside a study boundary. Use it to spread points across a field, cover variation in raster covariates, or prioritize new samples when you already have field measurements.
 
