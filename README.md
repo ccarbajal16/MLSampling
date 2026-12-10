@@ -13,14 +13,48 @@ For example, a soil survey team with terrain rasters and a limited sampling budg
 
 ## Installation
 
-Requires **R 4.3.0 or later**. Install the tagged release for reproducible work:
+Requires **R 4.3.0 or later**. The commands below install the stable release, `v0.1.0`.
+
+### From GitHub with pak (recommended)
+
+`pak` installs the tagged release and resolves its R package dependencies.
 
 ```r
-# install.packages("remotes")
+# Run once if pak is not installed:
+install.packages("pak")
+pak::pkg_install("ccarbajal16/MLSampling@v0.1.0")
+```
+
+### From GitHub with remotes or devtools
+
+```r
+# Run once if remotes is not installed:
+install.packages("remotes")
 remotes::install_github("ccarbajal16/MLSampling@v0.1.0")
 ```
 
-To try the current development branch, use `remotes::install_github("ccarbajal16/MLSampling")` instead.
+If you already use `devtools`, the equivalent command is
+`devtools::install_github("ccarbajal16/MLSampling@v0.1.0")`.
+
+### From a local source package (base R, no installer add-on)
+
+If you already have a built `MLSampling_0.1.0.tar.gz`, skip to the R command below.
+Otherwise, build it from the tagged source in a terminal with Git and R on your path:
+
+```sh
+git clone --depth 1 --branch v0.1.0 https://github.com/ccarbajal16/MLSampling.git
+R CMD build --no-build-vignettes MLSampling
+```
+
+Then run this in R from the directory containing the archive, or supply its full path:
+
+```r
+install.packages("MLSampling_0.1.0.tar.gz", repos = NULL, type = "source")
+```
+
+Install the required R dependencies listed in [DESCRIPTION](https://github.com/ccarbajal16/MLSampling/blob/v0.1.0/DESCRIPTION) first. With `repos = NULL`, R does not fetch missing dependencies. Use the archive produced by `R CMD build`, rather than GitHub’s automatic **Source code** archive, for this command.
+
+**Verify the installation** with `packageVersion("MLSampling")`. For the development branch, omit `@v0.1.0` from the `pak`, `remotes`, or `devtools` command. Use `install.packages("MLSampling")` for a CRAN installation only once CRAN lists the package.
 
 ## Choose a sampling design
 
