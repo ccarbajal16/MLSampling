@@ -9,8 +9,8 @@ test_that("MLSampling$run_ufn() method contract", {
 
   # Create mock field data
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633"),
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633"),
     metadata = list(n_locations = 100)
   )
 
@@ -82,8 +82,8 @@ test_that("MLSampling$run_ufn() torch integration", {
 
   tool <- suppressWarnings(MLSampling$new())
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(x = c(10, 20, 30, 40, 50), y = c(10, 20, 30, 40, 50))
 
@@ -131,8 +131,8 @@ test_that("MLSampling$run_ufn() parameter validation", {
 
   tool <- suppressWarnings(MLSampling$new())
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
 
   # Test invalid model configuration
@@ -167,7 +167,7 @@ test_that("MLSampling$run_ufn() error handling", {
   # Test model training failure
   expect_error({
     corrupted_data <- list(
-      boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
+      boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
       covariates = terra::rast(matrix(rep(NA, 100), 10, 10), crs = "EPSG:32633")
     )
     tool$run_ufn(field_data = corrupted_data, n_new_samples = 5)
@@ -177,8 +177,8 @@ test_that("MLSampling$run_ufn() error handling", {
   expect_true({
     result <- tool$run_ufn(
       field_data = list(
-        boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-        covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+        boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+        covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
       ),
       n_new_samples = 5
     )
@@ -196,8 +196,8 @@ test_that("MLSampling$run_ufn() error handling", {
 
     tool$run_ufn(
       field_data = list(
-        boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-        covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+        boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+        covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
       ),
       n_new_samples = 5,
       model_config = huge_model_config
@@ -211,8 +211,8 @@ test_that("MLSampling$run_ufn() constitutional compliance", {
 
   # Create constitutionally compliant test data
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,1000,1000,0,0,1000,1000,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(10000), 100, 100), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,1000,0,1000,1000,0,1000,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(10000), 100, 100), extent = terra::ext(0, 1000, 0, 1000), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(
     x = runif(20, 0, 1000),

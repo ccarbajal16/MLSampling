@@ -4,27 +4,14 @@
 \alias{MLSampling}
 \title{MLSampling}
 \description{
-Main interface for the MLSampling package. Integrates multiple machine learning models
-(BDL, RF, UDL, UFN) and ensemble strategies for optimizing spatial sampling designs.
-Provides advanced spatial analysis, design comparison, and uncertainty quantification.
+Main interface for spatial sampling designs, Random Forest candidate ranking,
+and comparisons based on measured spatial distances.
 }
 \details{
-The MLSampling class integrates all constitutional principles:
-\itemize{
-\item Code Quality Excellence: Comprehensive error handling and validation
-\item Spatial Analysis Excellence: Modern terra/sf usage with CRS validation
-\item Testing Standards: 90\%+ test coverage with TDD approach
-\item User Experience Consistency: Consistent APIs and progress feedback
-\item Performance Excellence: Memory efficiency and parallel support
-}
-
-It combines the core capabilities of the legacy SoilSamplingTool with advanced ML modules:
-\itemize{
-\item Bayesian Deep Learning (BDL) for uncertainty quantification
-\item Random Forest (RF) for feature importance-based optimization
-\item Ensemble methods (Voting, Stacking)
-\item Unified Deep Learning (UDL) & Unified Feature Network (UFN)
-}
+Legacy UDL, UFN, and BDL names refer to geometric design, covariate
+maximin, and linear-model prediction uncertainty, respectively. No neural
+model is fitted. Ensemble voting combines proposed locations without
+claiming independent validation.
 }
 \section{Public fields}{
 \if{html}{\out{<div class="r6-fields">}}
@@ -96,7 +83,7 @@ Initialize MLSampling Tool}
 \item{\code{config_manager}}{Optional ConfigManager instance}
 
 \item{\code{validate_system}}{Whether to validate system requirements
-Run Unified Deep Learning (UDL) optimization}
+Run a geometric spatial design through the legacy UDL interface}
 }
 \if{html}{\out{</div>}}
 }
@@ -168,9 +155,9 @@ Run Unified Feature Network (UFN) optimization
 
 \item{\code{model_config}}{UFN model configuration}
 
-\item{\code{force_neural_network}}{Force use of neural network (requires torch)}
+\item{\code{force_neural_network}}{Request an unavailable neural mode (raises an error)}
 
-\item{\code{force_statistical_fallback}}{Force use of statistical fallback}
+\item{\code{force_statistical_fallback}}{Retained for compatibility; covariate maximin is always used when available.}
 }
 \if{html}{\out{</div>}}
 }
@@ -191,7 +178,8 @@ Run Bayesian Deep Learning Optimization
   uncertainty_type = "total",
   mc_iterations = 100,
   constitutional_compliance = TRUE,
-  save_csv = FALSE
+  save_csv = FALSE,
+  target_variable = NULL
 )}\if{html}{\out{</div>}}
 }
 
@@ -211,6 +199,8 @@ Run Bayesian Deep Learning Optimization
 \item{\code{constitutional_compliance}}{Boolean flag}
 
 \item{\code{save_csv}}{Boolean flag}
+
+\item{\code{target_variable}}{Response column; if omitted, use the first non-ID numeric column.}
 }
 \if{html}{\out{</div>}}
 }
@@ -231,7 +221,9 @@ Run Random Forest Optimization
   feature_importance_method = "permutation",
   spatial_autocorr = TRUE,
   constitutional_compliance = TRUE,
-  save_csv = FALSE
+  save_csv = FALSE,
+  target_variable = NULL,
+  strategy = "uncertainty"
 )}\if{html}{\out{</div>}}
 }
 
@@ -251,6 +243,10 @@ Run Random Forest Optimization
 \item{\code{constitutional_compliance}}{Boolean flag}
 
 \item{\code{save_csv}}{Boolean flag}
+
+\item{\code{target_variable}}{Response column; if omitted, use the first non-ID numeric column.}
+
+\item{\code{strategy}}{Candidate ranking by between-tree disagreement, predictor novelty, or their rank combination.}
 }
 \if{html}{\out{</div>}}
 }

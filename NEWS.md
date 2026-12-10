@@ -1,38 +1,26 @@
-# MLSampling 0.0.3.9000 (development version)
+# MLSampling 0.1.0
 
-Work towards a CRAN submission. `R CMD check --as-cran` went from
-1 ERROR / 5 WARNINGs / 4 NOTEs to 1 ERROR / 1 WARNING / 2 NOTEs.
-
-## Packaging
-
-* `DESCRIPTION` now uses `Authors@R`. The maintainer had been recorded as
-  "Carlos", a first name only, which CRAN rejects.
-
-* Removed the `Remotes` field. `pryr` is on CRAN, so the field was never
-  needed and it was pushing `pryr` out of the mainstream repositories.
-
-* Moved 14 never-referenced packages from `Imports` to `Suggests`, leaving 12.
-  `ggplot2` and `viridis` stay in `Imports` because they are used through
-  `import()` in `NAMESPACE`. Declared `units`, which is called in
-  `validate_field_boundary_geometry()` but was missing.
-
-* Dropped `quickcheck`, which is archived on CRAN, and the obsolete `Type` and
-  `LazyData` fields.
-
-## Bug fixes
-
-* Escaped the non-ASCII characters in `benchmarking.R` and `data-validation.R`.
-  Rendered output is unchanged.
-
-* Declared `dist()`, `na.omit()`, `setNames()`, `head()` and
-  `packageVersion()`, previously reported as undefined globals.
-
-## Documentation
-
-* Removed the Rd pages for `execute_udl_optimization` and
-  `execute_ufn_optimization`, which documented private R6 methods as if they
-  were exported functions, and the Rd page for `%||%`, whose `\name` contained
-  a pipe character and which is not exported.
+* Added geometric greedy maximin, bounded genetic and simulated annealing
+  searches, and a random baseline. The legacy UFN interface runs covariate
+  maximin. These paths do not fit neural networks.
+* Random Forest ranks candidates by tree disagreement, predictor novelty
+  or their combined ranks. It excludes prior observations, outside points,
+  duplicates, and missing predictors. Out-of-bag diagnostics do not replace
+  independent spatial validation.
+* Comparisons dispatch the chosen algorithms, measure elapsed time and spatial
+  separation, and report unmeasured memory as missing. Statistical comparisons
+  describe variation within a field, not independent field validation.
+* Design recommendations use measured mean squared reference-to-site distances
+  in square metres, with no arbitrary winner for ties or missing measurements.
+  Ensemble voting aligns member CRS and clusters geographic points without
+  treating angular degrees as uniform lengths.
+* The legacy BDL interface fits a linear model, reuses training coordinate
+  scaling for prediction batches, and rejects saturated fits. Neural or graph
+  optimization, dropout, variational inference, parallel comparison, standalone
+  simulated benchmark reports, and uncertainty interpolation are unavailable.
+* Corrected R heap reporting and batching, made tests work with installed
+  packages, and added an executable vignette for the supported workflows.
+* Clarified response-column selection and made report scratch files unique.
 
 # MLSampling 0.0.3
 

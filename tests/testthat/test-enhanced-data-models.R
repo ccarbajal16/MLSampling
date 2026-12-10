@@ -6,13 +6,6 @@ library(testthat)
 library(terra)
 library(sf)
 
-# Source necessary files
-source("../../R/error-handling.R")
-source("../../R/field-data-model.R")
-source("../../R/optimization-result-model.R")
-source("../../R/uncertainty-quantification-model.R")
-source("../../R/spatial-uncertainty.R")
-
 # Test Enhanced Field Data Model with ML Metadata Support
 test_that("Enhanced field data model with ML metadata validation", {
   

@@ -143,64 +143,72 @@ DesignComparison <- R6::R6Class("DesignComparison",
     },
     
     calculate_metrics = function(design, field_data, true_values = NULL) {
-      
-      metrics <- list()
-      coords <- sf::st_coordinates(design)
-      
-      # 1. Coverage Metric: Mean Squared Shortest Distance (MSSD)
-      # Measures how well samples cover the space
-      # Ideally, we calculate this against a dense grid of the field
-      if (!is.null(field_data$boundary)) {
-        # Generate grid points within boundary for MSSD calculation
-        boundary_v <- if (inherits(field_data$boundary, "sf")) terra::vect(field_data$boundary) else field_data$boundary
-        grid_vec <- terra::spatSample(boundary_v, size = 1000, method = "regular")
-        grid_coords <- terra::crds(grid_vec)
-        
-        # Distance from every grid point to nearest sample
-        # Using a simple loop or apply for now (can be optimized with dedicated spatial libs)
-        dists_to_samples <- apply(grid_coords, 1, function(pt) {
-          min(sqrt((coords[,1] - pt[1])^2 + (coords[,2] - pt[2])^2))
-        })
-        
-        metrics$mssd <- mean(dists_to_samples^2)
-      } else {
-        metrics$mssd <- NA
+      if (!is.null(true_values)) {
+        stop(ValidationError("External accuracy validation is not implemented by compare_designs()"))
       }
-      
-      # 2. Representativeness: Feature Space Coverage
-      # If covariates are available, check how well samples cover feature space distribution
-      if (!is.null(field_data$covariates)) {
-        # Sample covariates at design locations.
-        # terra::extract() returns an ID column only for SpatVector input, not
-        # for a coordinate matrix. Drop it only when it is actually present,
-        # otherwise the first covariate is discarded instead.
-        sample_vals <- terra::extract(field_data$covariates, coords)
-        if ("ID" %in% names(sample_vals)) {
-          sample_vals <- sample_vals[, names(sample_vals) != "ID", drop = FALSE]
-        }
-        
-        # Sample covariates from the whole field (reference distribution)
-        field_vals <- terra::spatSample(field_data$covariates, size = 1000, method = "random", na.rm = TRUE)
-        
-        # Calculate Kolmogorov-Smirnov test statistic average across features
-        ks_stats <- numeric(ncol(sample_vals))
-        for (i in 1:ncol(sample_vals)) {
-           # Ensure we have enough data and no NAs
-           s_v <- na.omit(sample_vals[, i])
-           f_v <- na.omit(field_vals[, i])
-           if (length(s_v) > 0 && length(f_v) > 0) {
-             ks <- ks.test(s_v, f_v)
-             ks_stats[i] <- ks$statistic
-           } else {
-             ks_stats[i] <- NA
-           }
-        }
-        metrics$feature_ks_mean <- mean(ks_stats, na.rm = TRUE)
-      } else {
-        metrics$feature_ks_mean <- NA
+      boundary <- field_data$boundary
+      if (inherits(boundary, "SpatVector")) boundary <- sf::st_as_sf(boundary)
+      points <- if (is.null(boundary)) design else spatial_sampling_points(design, boundary)
+      if (!inherits(points, "sf") || !nrow(points) || is.na(sf::st_crs(points))) {
+        stop(SpatialError("Design requires nonempty points with a known coordinate reference system"))
       }
-      
-      return(metrics)
+      mssd <- NA_real_
+      reference <- NULL
+      if (!is.null(boundary)) {
+        grid <- terra::spatSample(terra::vect(boundary), size = 1000, method = "regular")
+        reference <- sf::st_as_sf(grid)
+        if (nrow(reference)) {
+          nearest <- sf::st_nearest_feature(reference, points)
+          distances <- sf::st_distance(reference, points[nearest, , drop = FALSE], by_element = TRUE)
+          mssd <- mean(as.numeric(units::set_units(distances, "m", mode = "standard"))^2)
+        }
+      }
+
+      feature_ks_mean <- NA_real_
+      raster <- field_data$covariates
+      if (!is.null(raster)) {
+        raster_crs <- sf::st_crs(terra::crs(raster))
+        point_xy <- sf::st_coordinates(sf::st_transform(points, raster_crs))[, 1:2, drop = FALSE]
+        samples <- terra::extract(raster, point_xy)
+        if (!is.null(reference) && nrow(reference)) {
+          ref_xy <- sf::st_coordinates(sf::st_transform(reference, raster_crs))[, 1:2, drop = FALSE]
+          reference_values <- terra::extract(raster, ref_xy)
+        } else {
+          reference_values <- terra::spatSample(raster, size = 1000, method = "regular", na.rm = TRUE)
+        }
+        # Compare empirical distribution shapes without implying the samples
+        # are independent or reporting a hypothesis-test p value.
+        disparities <- vapply(seq_len(ncol(samples)), function(i) {
+          x <- samples[[i]]
+          y <- reference_values[[i]]
+          if (!is.numeric(x) || !is.numeric(y)) return(NA_real_)
+          x <- x[is.finite(x)]
+          y <- y[is.finite(y)]
+          if (!length(x) || !length(y)) return(NA_real_)
+          support <- sort(unique(c(x, y)))
+          max(abs(stats::ecdf(x)(support) - stats::ecdf(y)(support)))
+        }, numeric(1))
+        if (any(is.finite(disparities))) feature_ks_mean <- mean(disparities[is.finite(disparities)])
+      }
+
+      list(mssd = mssd, feature_ks_mean = feature_ks_mean)
     }
   )
 )
+
+recommend_spatial_design <- function(metrics) {
+  errors <- metrics$mssd
+  labels <- as.character(metrics$design)
+  valid <- is.finite(errors) & errors >= 0
+  preferred <- NA_character_
+  tied_methods <- character()
+  # Comparing only one finite result cannot justify selecting it over another.
+  if (length(errors) >= 2L && all(valid)) {
+    best <- min(errors)
+    tolerance <- sqrt(.Machine$double.eps) * max(1, abs(best))
+    tied_methods <- labels[abs(errors - best) <= tolerance]
+    if (length(tied_methods) == 1L) preferred <- tied_methods
+  }
+  list(best_method = preferred, tied_methods = if (length(tied_methods) > 1L) tied_methods else character(),
+       basis = "Minimum measured mean squared reference-to-nearest-site distance (square metres)")
+}

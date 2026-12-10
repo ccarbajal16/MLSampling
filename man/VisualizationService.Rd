@@ -89,7 +89,7 @@ Plot Feature Importance
 \subsection{Arguments}{
 \if{html}{\out{<div class="arguments">}}
 \describe{
-\item{\code{importance_scores}}{Named numeric vector of importance scores}
+\item{\code{importance_scores}}{Named numeric vector or data frame with feature and importance columns}
 
 \item{\code{output_path}}{Path to save the plot}
 

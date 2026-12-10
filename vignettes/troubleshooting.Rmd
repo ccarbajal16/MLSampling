@@ -614,10 +614,10 @@ diagnose_memory_issues <- function() {
   }
   
   # Check R memory usage
-  r_mem_usage <- pryr::mem_used()
-  if (r_mem_usage > 1024^3) {  # > 1GB
+  r_mem_usage_gib <- sum(gc()[, 2L]) / 1024
+  if (r_mem_usage_gib > 1) {  # > 1GB
     issues$high_r_memory <- list(
-      problem = paste("High R memory usage:", round(as.numeric(r_mem_usage) / 1024^3, 1), "GB"),
+      problem = paste("High R memory usage:", round(r_mem_usage_gib, 1), "GB"),
       severity = "MEDIUM",
       solution = "Run gc() or restart R session"
     )

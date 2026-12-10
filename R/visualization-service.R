@@ -60,22 +60,29 @@ VisualizationService <- R6::R6Class("VisualizationService",
     
     #' Plot Feature Importance
     #' 
-    #' @param importance_scores Named numeric vector of importance scores
+    #' @param importance_scores Named numeric vector or data frame with feature and importance columns
     #' @param output_path Path to save the plot
     #' @param title Plot title
     #' @return List with success status and plot object
     plot_feature_importance = function(importance_scores, output_path = NULL, title = "Feature Importance") {
       
       tryCatch({
-        # Prepare data
-        imp_df <- data.frame(
-          feature = names(importance_scores),
-          importance = as.numeric(importance_scores)
-        )
-        
-        # Reorder features by importance
-        imp_df$feature <- factor(imp_df$feature, levels = imp_df$feature[order(imp_df$importance)])
-        
+        imp_df <- if (is.data.frame(importance_scores) &&
+                      all(c("feature", "importance") %in% names(importance_scores))) {
+          importance_scores[, c("feature", "importance"), drop = FALSE]
+        } else if (is.numeric(importance_scores) && !is.null(names(importance_scores))) {
+          data.frame(feature = names(importance_scores), importance = unname(importance_scores))
+        } else {
+          stop("Importance scores must be a named numeric vector or have feature and importance columns")
+        }
+        if (!nrow(imp_df) || !is.numeric(imp_df$importance) ||
+            !all(is.finite(imp_df$importance)) || anyNA(imp_df$feature)) {
+          stop("Importance scores require valid feature names and finite values")
+        }
+        imp_df$feature <- as.character(imp_df$feature)
+        imp_df$feature <- factor(imp_df$feature,
+                                levels = unique(imp_df$feature[order(imp_df$importance)]))
+
         p <- ggplot(imp_df, aes(x = importance, y = feature)) +
           geom_col(fill = "steelblue") +
           labs(title = title, x = "Importance Score", y = "Feature") +

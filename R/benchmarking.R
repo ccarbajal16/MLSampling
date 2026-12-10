@@ -83,6 +83,8 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
     run_benchmark_suite = function(n_iterations = 5, 
                                  include_scalability = TRUE, 
                                  save_results = TRUE) {
+      stop(OptimizationError("Standalone simulation benchmarks are not supported; use measured compare_models() diagnostics"))
+
       
       if (!is.null(self$config_manager)) {
         self$config_manager$log("INFO", "Starting comprehensive benchmark suite with %d iterations", n_iterations)
@@ -161,6 +163,8 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
                                  existing_samples = NULL,
                                  n_new_samples = 50,
                                  n_iterations = 5) {
+      stop(OptimizationError("Standalone simulation benchmarks are not supported; use measured compare_models() diagnostics"))
+
       
       if (!algorithm_name %in% self$algorithms) {
         stop(sprintf("Algorithm '%s' not available for benchmarking", algorithm_name))
@@ -225,6 +229,8 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
     #' @return Scalability analysis results
     analyze_scalability = function(test_sizes = c(100, 500, 1000, 5000, 10000),
                                  algorithms_to_test = self$algorithms) {
+      stop(OptimizationError("Standalone simulation benchmarks are not supported; use measured compare_models() diagnostics"))
+
       
       if (!is.null(self$config_manager)) {
         self$config_manager$log("INFO", "Starting scalability analysis for %d size configurations", 
@@ -322,6 +328,8 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
     #' @param output_format Format for report output ("text", "html", "pdf")
     #' @return Performance report object
     generate_performance_report = function(include_plots = FALSE, output_format = "text") {
+      stop(OptimizationError("Standalone simulation benchmarks are not supported; use measured compare_models() diagnostics"))
+
       
       if (nrow(self$results) == 0) {
         stop("No benchmark results available. Run benchmarks first.")
@@ -648,25 +656,14 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
     #' Measure memory usage for a function
     #'
     #' @param benchmark_fn Function to benchmark
-    #' @return Memory usage in MB
+    #' @return Nonnegative change in R heap usage in MiB (not peak memory)
     measure_memory_usage = function(benchmark_fn) {
       
-      if (requireNamespace("pryr", quietly = TRUE)) {
-        # Use pryr::mem_used() to measure memory changes
-        mem_before <- pryr::mem_used()
-        result <- benchmark_fn()
-        mem_after <- pryr::mem_used()
-        
-        # Calculate memory difference in MB
-        memory_mb <- as.numeric(mem_after - mem_before) / (1024^2)
-      } else {
-        # Fallback: approximation or just run function
-        benchmark_fn()
-        memory_mb <- 0 # Cannot measure without pryr
-      }
-      
-      # Ensure positive value (memory increase)
-      return(max(memory_mb, 10))  # Minimum 10MB baseline
+      # Retain the result through the second measurement so R heap memory
+      # retained by the result is counted. This is not peak process memory.
+      mem_before <- sum(gc()[, 2L])
+      result <- benchmark_fn()
+      max(0, sum(gc()[, 2L]) - mem_before)
     },
     
     #' Calculate accuracy metrics for algorithm results
@@ -813,14 +810,6 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
         stop(sprintf("Missing required packages: %s", paste(missing_packages, collapse = ", ")))
       }
       
-      # Optional packages warning
-      optional_packages <- c("microbenchmark", "pryr")
-      missing_optional <- optional_packages[!sapply(optional_packages, requireNamespace, quietly = TRUE)]
-      
-      if (length(missing_optional) > 0) {
-        warning(sprintf("Missing optional benchmarking packages: %s. Some features may be limited.", 
-                       paste(missing_optional, collapse = ", ")))
-      }
       
       return(TRUE)
     },
@@ -864,7 +853,7 @@ BenchmarkingService <- R6::R6Class("BenchmarkingService",
     #'
     #' @return Named vector of package versions
     get_package_versions = function() {
-      packages <- c("terra", "sf", "torch", "R6", "microbenchmark", "pryr")
+      packages <- c("terra", "sf", "torch", "R6", "microbenchmark")
       versions <- sapply(packages, function(pkg) {
         if (requireNamespace(pkg, quietly = TRUE)) {
           return(as.character(packageVersion(pkg)))

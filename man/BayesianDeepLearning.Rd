@@ -4,132 +4,17 @@
 \alias{BayesianDeepLearning}
 \title{BayesianDeepLearning}
 \description{
-Implements Bayesian Deep Learning techniques for spatial uncertainty quantification
-in sampling optimization. Provides Monte Carlo dropout, variational inference,
-and comprehensive uncertainty estimation capabilities.
-}
-\details{
-The BayesianDeepLearning class integrates with the torch framework to provide:
-\itemize{
-\item Monte Carlo dropout for epistemic uncertainty estimation
-\item Variational inference for parameter uncertainty quantification
-\item Epistemic, aleatoric, and total uncertainty calculation
-\item Spatial-aware neural network architectures
-}
-}
-\examples{
-\dontrun{
-# Initialize BDL module
-bdl <- BayesianDeepLearning$new()
-
-# Fit model with spatial data
-bdl$fit_model(field_data, existing_samples)
-
-# Predict with uncertainty
-predictions <- bdl$predict_with_uncertainty(new_locations)
-
-# Calculate specific uncertainty types
-epistemic <- bdl$epistemic_uncertainty(predictions)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$new`
-## ------------------------------------------------
-
-\dontrun{
-bdl <- BayesianDeepLearning$new()
-bdl_custom <- BayesianDeepLearning$new(config = list(dropout_rate = 0.2))
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$fit_model`
-## ------------------------------------------------
-
-\dontrun{
-model <- bdl$fit_model(
-  field_data = field_data,
-  existing_samples = samples,
-  target_variable = "soil_property",
-  epochs = 100
-)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$predict_with_uncertainty`
-## ------------------------------------------------
-
-\dontrun{
-predictions <- bdl$predict_with_uncertainty(
-  locations = new_locations,
-  n_samples = 100
-)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$mc_dropout_predict`
-## ------------------------------------------------
-
-\dontrun{
-mc_predictions <- bdl$mc_dropout_predict(
-  model = fitted_model,
-  data = prediction_data,
-  n_iterations = 100,
-  dropout_rate = 0.1
-)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$variational_inference`
-## ------------------------------------------------
-
-\dontrun{
-vi_result <- bdl$variational_inference(
-  data = training_data,
-  prior_params = list(mean = 0, std = 1),
-  n_samples = 1000
-)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$epistemic_uncertainty`
-## ------------------------------------------------
-
-\dontrun{
-epistemic <- bdl$epistemic_uncertainty(predictions)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$aleatoric_uncertainty`
-## ------------------------------------------------
-
-\dontrun{
-aleatoric <- bdl$aleatoric_uncertainty(predictions)
-}
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$total_uncertainty`
-## ------------------------------------------------
-
-\dontrun{
-total <- bdl$total_uncertainty(predictions)
-}
+Legacy interface for fitting a linear model and reporting model-based prediction
+uncertainty. No neural model is fitted. Bayesian variational inference and
+neural Monte Carlo dropout are not implemented.
 }
 \section{Public fields}{
 \if{html}{\out{<div class="r6-fields">}}
 \describe{
-\item{\code{model}}{Trained torch neural network model}
+\item{\code{model}}{Fitted linear model}
 
 \item{\code{config}}{Configuration parameters for BDL}
 
-\item{\code{torch_available}}{Boolean indicating torch availability}
 
 \item{\code{uncertainty_cache}}{Cached uncertainty calculations}
 }
@@ -138,11 +23,10 @@ total <- bdl$total_uncertainty(predictions)
 \section{Active bindings}{
 \if{html}{\out{<div class="r6-active-bindings">}}
 \describe{
-\item{\code{model}}{Trained torch neural network model}
+\item{\code{model}}{Fitted linear model}
 
 \item{\code{config}}{Configuration parameters for BDL}
 
-\item{\code{torch_available}}{Boolean indicating torch availability}
 
 \item{\code{uncertainty_cache}}{Cached uncertainty calculations}
 }
@@ -316,7 +200,7 @@ predictions <- bdl$predict_with_uncertainty(
 \if{html}{\out{</div>}}
 }
 \subsection{Returns}{
-Matrix of MC dropout predictions
+This interface currently raises an explicit unsupported-method error.
 }
 \subsection{Examples}{
 \if{html}{\out{<div class="r example copy">}}
@@ -362,7 +246,7 @@ mc_predictions <- bdl$mc_dropout_predict(
 \if{html}{\out{</div>}}
 }
 \subsection{Returns}{
-Variational inference results with parameter distributions
+This interface currently raises an explicit unsupported-method error.
 }
 \subsection{Examples}{
 \if{html}{\out{<div class="r example copy">}}

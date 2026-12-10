@@ -3,9 +3,6 @@
 
 library(testthat)
 
-# Source the module directly
-source("../../R/design-comparison.R")
-
 # Generators
 create_field_data_generator <- function() {
   function() {
@@ -112,4 +109,26 @@ test_that("Cross-validation for design assessment", {
   expect_true(!is.null(cv_res$mean_metric))
   expect_true(!is.null(cv_res$fold_metrics))
   expect_equal(length(cv_res$fold_metrics), 5)
+})
+
+test_that("distance-based design diagnostics use measured square metres", {
+  rectangle <- rbind(c(0, 0), c(100, 0), c(100, 100), c(0, 100), c(0, 0))
+  field <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(rectangle)), crs = 32618))
+  central <- sf::st_as_sf(data.frame(x = 50, y = 50), coords = c("x", "y"), crs = 32618)
+  corner <- sf::st_as_sf(data.frame(x = 1, y = 1), coords = c("x", "y"), crs = 32618)
+  evaluator <- DesignComparison$new()
+  res <- evaluator$compare_designs(list(corner = corner, central = central), list(boundary = field))
+  expect_true(all(res$metrics_summary$mssd > 0))
+  expect_gt(res$metrics_summary$mssd[1L], res$metrics_summary$mssd[2L])
+})
+
+test_that("design recommendations choose a measured winner and do not break ties", {
+  results <- data.frame(design = c("worse", "better"), mssd = c(880, 440))
+  expect_identical(recommend_spatial_design(results)$best_method, "better")
+  results$mssd <- c(440, 440)
+  ties <- recommend_spatial_design(results)
+  expect_true(is.na(ties$best_method))
+  expect_equal(ties$tied_methods, c("worse", "better"))
+  results$mssd <- c(NA, 440)
+  expect_true(is.na(recommend_spatial_design(results)$best_method))
 })

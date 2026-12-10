@@ -20,6 +20,7 @@ NULL
 #' @param message Error message
 #' @param class Error class name
 #' @param call Call expression
+#' @param ... Additional named fields stored on the condition.
 #' @return error condition object
 create_error <- function(message, class, call = sys.call(-1), ...) {
   structure(
@@ -32,40 +33,55 @@ create_error <- function(message, class, call = sys.call(-1), ...) {
 #'
 #' @param message Error message
 #' @param type Error type (e.g., "MLSamplingError", "BDLError")
+#' @param ... Optional call and additional named fields passed to the condition constructor.
 #' @export
 raise_error <- function(message, type = "MLSamplingError", ...) {
   stop(create_error(message, type, ...))
 }
 
 #' Base MLSampling Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 MLSamplingError <- function(message, ...) create_error(message, "MLSamplingError", ...)
 
 #' Bayesian Deep Learning Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 BDLError <- function(message, ...) create_error(message, c("BDLError", "MLSamplingError"), ...)
 
 #' Random Forest Optimization Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 RFError <- function(message, ...) create_error(message, c("RFError", "MLSamplingError"), ...)
 
 #' Spatial Analysis Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 SpatialError <- function(message, ...) create_error(message, c("SpatialError", "MLSamplingError"), ...)
 
 SpatialDataError <- function(message, ...) create_error(message, c("SpatialDataError", "SpatialError", "MLSamplingError"), ...)
 
 #' Resource/Memory Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 ResourceError <- function(message, ...) create_error(message, c("ResourceError", "MLSamplingError"), ...)
 
 #' Configuration Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 ConfigError <- function(message, ...) create_error(message, c("ConfigError", "MLSamplingError"), ...)
 
 ConfigurationError <- function(message, ...) create_error(message, c("ConfigurationError", "ConfigError", "MLSamplingError"), ...)
 
 #' Data Validation Error
+#' @param message Error message
+#' @param ... Optional call and additional named fields stored on the condition.
 #' @export
 ValidationError <- function(message, ...) create_error(message, c("ValidationError", "MLSamplingError"), ...)
 

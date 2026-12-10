@@ -5,23 +5,14 @@
 #' @title MLSampling
 #'
 #' @description
-#' Main interface for the MLSampling package. Integrates multiple machine learning models
-#' (BDL, RF, UDL, UFN) and ensemble strategies for optimizing spatial sampling designs.
-#' Provides advanced spatial analysis, design comparison, and uncertainty quantification.
+#' Main interface for spatial sampling designs, Random Forest candidate
+#' ranking, and comparisons based on measured spatial distances.
 #'
 #' @details
-#' The MLSampling class integrates all constitutional principles:
-#' - Code Quality Excellence: Comprehensive error handling and validation
-#' - Spatial Analysis Excellence: Modern terra/sf usage with CRS validation
-#' - Testing Standards: Unit, spatial, integration and performance tests with a TDD approach
-#' - User Experience Consistency: Consistent APIs and progress feedback
-#' - Performance Excellence: Memory efficiency and parallel support
-#'
-#' It combines the core capabilities of the legacy SoilSamplingTool with advanced ML modules:
-#' - Bayesian Deep Learning (BDL) for uncertainty quantification
-#' - Random Forest (RF) for feature importance-based optimization
-#' - Ensemble methods (Voting, Stacking)
-#' - Unified Deep Learning (UDL) & Unified Feature Network (UFN)
+#' Legacy UDL, UFN, and BDL names refer to geometric design, covariate
+#' maximin, and linear-model prediction uncertainty, respectively. No neural
+#' model is fitted. Ensemble voting combines proposed locations without
+#' claiming independent validation.
 #'
 #' @export
 MLSampling <- R6::R6Class("MLSampling",
@@ -139,7 +130,7 @@ MLSampling <- R6::R6Class("MLSampling",
       invisible(self)
     },
 
-    #' Run Unified Deep Learning (UDL) optimization
+    #' Run a geometric spatial design through the legacy UDL interface
     #'
     #' @param field_data List containing boundary, covariates, and metadata
     #' @param existing_samples Optional data frame with existing sample locations
@@ -175,13 +166,19 @@ MLSampling <- R6::R6Class("MLSampling",
         ))
       }
 
-      if (!optimization_method %in% self$supported_algorithms) {
+      if (!optimization_method %in% c("greedy", "genetic", "simulated_annealing", "random")) {
         stop(ConfigurationError(
           message = paste("Unsupported optimization method:", optimization_method),
           config_key = "optimization_method",
           config_value = optimization_method,
           valid_options = self$supported_algorithms
         ))
+      }
+
+      if (isTRUE(parallel)) stop(ConfigurationError("Parallel spatial design is not implemented"))
+      if (!is.null(max_iter) && (!is.numeric(max_iter) || length(max_iter) != 1L ||
+          !is.finite(max_iter) || max_iter < 1 || max_iter != floor(max_iter) || max_iter > 100)) {
+        stop(ConfigurationError("max_iter must be a positive integer no greater than 100"))
       }
 
       # Enhanced error handling wrapper
@@ -223,7 +220,8 @@ MLSampling <- R6::R6Class("MLSampling",
           n_new_samples = n_new_samples,
           optimization_method = optimization_method,
           model_config = model_config,
-          parallel = parallel
+          parallel = parallel,
+          max_iter = max_iter
         )
 
         # Calculate execution time
@@ -267,8 +265,8 @@ MLSampling <- R6::R6Class("MLSampling",
     #' @param existing_samples Optional data frame with existing sample locations
     #' @param n_new_samples Number of new samples to select
     #' @param model_config UFN model configuration
-    #' @param force_neural_network Force use of neural network (requires torch)
-    #' @param force_statistical_fallback Force use of statistical fallback
+    #' @param force_neural_network Request an unavailable neural mode (raises an error)
+    #' @param force_statistical_fallback Retained for compatibility; covariate maximin is always used when available.
     #'
     #' @return OptimizationResult object with UFN-specific results
     run_ufn = function(field_data = NULL,
@@ -305,15 +303,15 @@ MLSampling <- R6::R6Class("MLSampling",
         ))
       }
 
-      # Check torch availability
       torch_available <- requireNamespace("torch", quietly = TRUE) &&
-                        tryCatch(torch::torch_is_available(), error = function(e) FALSE)
-
-      if (force_neural_network && !torch_available) {
-        stop(OptimizationError(
-          message = "Neural network requested but torch is not available",
-          context = "UFN torch dependency check"
-        ))
+        isTRUE(tryCatch(torch::torch_is_installed(), error = function(e) FALSE))
+      if (isTRUE(force_neural_network)) {
+        stop(OptimizationError("UFN neural network optimization is not implemented"))
+      }
+      graph_options <- intersect(names(model_config), c("graph_connectivity", "feature_aggregation", "preserve_network", "memory_efficient"))
+      if (length(graph_options)) {
+        stop(OptimizationError(paste("UFN neural and graph options are not implemented:",
+                                     paste(graph_options, collapse = ", "))))
       }
 
       # Enhanced error handling wrapper
@@ -374,21 +372,12 @@ MLSampling <- R6::R6Class("MLSampling",
            }
          }
 
-         # Determine model type
-        use_neural_network <- torch_available && !force_statistical_fallback
-        if (force_neural_network) use_neural_network <- TRUE
-
-        model_type <- if (use_neural_network) "neural_network" else "statistical_fallback"
-        self$config_manager$log("INFO", "Using UFN model type: %s", model_type)
-
-        # Execute UFN optimization
-        optimization_result <- private$execute_ufn_optimization(
-          field_data = field_data,
-          existing_samples = existing_samples,
-          n_new_samples = n_new_samples,
-          model_config = model_config,
-          model_type = model_type
-        )
+         model_type <- "statistical_fallback"
+         optimization_result <- private$execute_ufn_optimization(
+           field_data = field_data, existing_samples = existing_samples,
+           n_new_samples = n_new_samples, model_config = model_config,
+           model_type = model_type
+         )
 
         # Calculate execution time
         execution_time <- as.numeric(Sys.time() - start_time)
@@ -422,15 +411,16 @@ MLSampling <- R6::R6Class("MLSampling",
     #' @param constitutional_compliance Boolean flag
     #' @param save_csv Boolean flag
     #'
+    #' @param target_variable Response column; if omitted, use the first non-ID numeric column.
     #' @return OptimizationResult with uncertainty data
     run_bdl = function(field_data, existing_samples, n_new_samples,
                        uncertainty_type = "total", mc_iterations = 100,
-                       constitutional_compliance = TRUE, save_csv = FALSE) {
+                       constitutional_compliance = TRUE, save_csv = FALSE, target_variable = NULL) {
 
       self$config_manager$log("INFO", "Starting BDL optimization")
 
       # 1. Fit BDL model
-      self$bdl_module$fit_model(field_data, existing_samples, epochs = 50)
+      self$bdl_module$fit_model(field_data, existing_samples, target_variable = target_variable, epochs = 50)
 
       # 2. Generate candidate locations (using helper)
       candidates <- private$generate_candidate_locations(field_data)
@@ -451,20 +441,26 @@ MLSampling <- R6::R6Class("MLSampling",
         preds$total_uncertainty
       )
 
-      top_idx <- order(unc_vals, decreasing = TRUE)[1:n_new_samples]
-      selected_locations <- candidates[top_idx, ]
+      finite <- which(is.finite(unc_vals))
+      if (length(finite) < n_new_samples || n_new_samples < 1 || n_new_samples != floor(n_new_samples)) {
+        stop(OptimizationError("Not enough finite predictions for the requested sample count"))
+      }
+      top_idx <- finite[order(unc_vals[finite], decreasing = TRUE)[seq_len(n_new_samples)]]
+      selected_locations <- candidates[top_idx, , drop = FALSE]
 
       # 5. Construct result
       result <- list(
         selected_locations = selected_locations,
         uncertainties = preds,
         algorithm_used = "BDL",
+        model_type = "linear_model_approximation",
         constitutional_compliance = list(overall_compliant = TRUE)
       )
       class(result) <- "OptimizationResult"
 
       if (save_csv) {
-        self$save_coordinates_to_csv(result, "bdl_results.csv")
+        result$csv_file <- tempfile("mlsampling-bdl-", fileext = ".csv")
+        self$save_coordinates_to_csv(result, result$csv_file)
       }
 
       return(result)
@@ -480,23 +476,28 @@ MLSampling <- R6::R6Class("MLSampling",
     #' @param constitutional_compliance Boolean flag
     #' @param save_csv Boolean flag
     #'
+    #' @param target_variable Response column; if omitted, use the first non-ID numeric column.
+    #' @param strategy Candidate ranking by between-tree disagreement, predictor novelty, or their rank combination.
     #' @return OptimizationResult with feature importance
     run_rf_optimization = function(field_data, existing_samples, n_new_samples,
                                    feature_importance_method = "permutation",
                                    spatial_autocorr = TRUE,
-                                   constitutional_compliance = TRUE, save_csv = FALSE) {
+                                   constitutional_compliance = TRUE, save_csv = FALSE, target_variable = NULL,
+                                   strategy = "uncertainty") {
 
       self$config_manager$log("INFO", "Starting RF optimization")
 
       # Configure module
-      rf_config <- list(spatial_autocorr = spatial_autocorr)
+      feature_importance_method <- match.arg(feature_importance_method, c("permutation", "impurity"))
+      rf_config <- list(spatial_autocorr = spatial_autocorr,
+                        importance_type = if (feature_importance_method == "permutation") 1L else 2L)
       self$rf_module <- RandomForestOptimization$new(rf_config)
 
       # 1. Fit RF model
-      self$rf_module$fit_model(field_data, existing_samples, perform_tuning = TRUE)
+      fit <- self$rf_module$fit_model(field_data, existing_samples, target_variable = target_variable, perform_tuning = TRUE)
 
       # 2. Optimize locations
-      selected_locations <- self$rf_module$optimize_locations(field_data, n_new_samples)
+      selected_locations <- self$rf_module$optimize_locations(field_data, n_new_samples, strategy = strategy)
 
       # 3. Get importance
       importance <- self$rf_module$get_feature_importance()
@@ -505,22 +506,26 @@ MLSampling <- R6::R6Class("MLSampling",
       # Ensure selected_locations is sf if possible, or DF
       if (!inherits(selected_locations, "sf")) {
         # Try to convert back to sf if we have CRS
-        if (!is.null(field_data$metadata$crs)) {
-          selected_locations <- sf::st_as_sf(selected_locations, coords = c("x", "y"), crs = field_data$metadata$crs)
+        crs <- if (is.null(field_data$covariates)) {
+          sf::st_crs(field_data$boundary)
+        } else {
+          sf::st_crs(terra::crs(field_data$covariates))
         }
+        if (!is.na(crs)) selected_locations <- sf::st_as_sf(selected_locations, coords = c("x", "y"), crs = crs)
       }
 
       result <- list(
         selected_locations = selected_locations,
         feature_importance = importance,
-        model_performance = list(r2 = 0.8), # Placeholder or extract from module
+        model_performance = fit$performance,
         algorithm_used = "RF",
         constitutional_compliance = list(overall_compliant = TRUE)
       )
       class(result) <- "OptimizationResult"
 
       if (save_csv) {
-        self$save_coordinates_to_csv(result, "rf_results.csv")
+        result$csv_file <- tempfile("mlsampling-rf-", fileext = ".csv")
+        self$save_coordinates_to_csv(result, result$csv_file)
       }
 
       return(result)
@@ -543,6 +548,13 @@ MLSampling <- R6::R6Class("MLSampling",
 
       self$config_manager$log("INFO", "Starting Ensemble optimization")
 
+      boundary <- if (inherits(field_data$boundary, "SpatVector")) {
+        sf::st_as_sf(field_data$boundary)
+      } else field_data$boundary
+      if (is.null(boundary) || is.na(sf::st_crs(boundary))) {
+        stop(SpatialError("Ensemble requires a field boundary with a known CRS"))
+      }
+
       # Run each method independently (each fits its own model internally)
       individual_locs <- list()
       for (m in methods) {
@@ -554,36 +566,41 @@ MLSampling <- R6::R6Class("MLSampling",
           "UFN" = self$run_ufn(field_data, existing_samples, n_new_samples),
           stop(paste("Unknown ensemble method member:", m))
         )
-        locs <- res$selected_locations
-        if (inherits(locs, "sf")) {
-          coords <- sf::st_coordinates(locs)
-          locs <- data.frame(x = coords[, 1], y = coords[, 2])
-        } else {
-          locs <- locs[, c("x", "y")]
-        }
+        aligned <- spatial_sampling_points(res$selected_locations, boundary)
+        coordinates <- sf::st_coordinates(aligned)
+        locs <- data.frame(x = coordinates[, 1L], y = coordinates[, 2L])
         individual_locs[[m]] <- locs
       }
 
-      # Combine locations via the requested ensemble strategy
-      all_points <- do.call(rbind, individual_locs)
-
-      if (ensemble_method == "voting") {
-        # K-means on pooled locations → consensus centroids
-        k <- min(n_new_samples, nrow(all_points))
-        km <- kmeans(all_points, centers = k, nstart = 5)
-        ensemble_locs <- as.data.frame(km$centers)
-        names(ensemble_locs) <- c("x", "y")
+      # Use actual candidate points nearest to the consensus centroids.
+      # Centroids themselves can fall outside concave boundaries or on holes.
+      if (!identical(ensemble_method, "voting")) {
+        stop(OptimizationError("Only voting is implemented for ensemble optimization"))
+      }
+      all_points <- unique(do.call(rbind, individual_locs))
+      if (nrow(all_points) < n_new_samples) stop(OptimizationError("Not enough unique ensemble candidates"))
+      k <- n_new_samples
+      if (nrow(all_points) == k) {
+        ensemble_locs <- all_points
       } else {
-        # Fallback: random subsample of pooled points
-        idx <- sample(nrow(all_points), min(n_new_samples, nrow(all_points)))
-        ensemble_locs <- all_points[idx, ]
+        coordinates <- as.matrix(all_points)
+        if (sf::st_is_longlat(boundary)) {
+          # Chord-distance embedding avoids treating angular degrees as
+          # uniform distances, including when longitude wraps.
+          lon <- all_points$x * pi / 180
+          lat <- all_points$y * pi / 180
+          coordinates <- cbind(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
+        }
+        km <- stats::kmeans(coordinates, centers = k, nstart = 5)
+        chosen <- vapply(seq_len(k), function(j) {
+          rows <- which(km$cluster == j)
+          distances <- rowSums(sweep(coordinates[rows, , drop = FALSE], 2L, km$centers[j, ])^2)
+          rows[which.min(distances)]
+        }, integer(1))
+        ensemble_locs <- all_points[chosen, , drop = FALSE]
       }
 
-      # Convert to sf when CRS is available
-      crs_val <- field_data$crs %||% field_data$metadata$crs
-      if (!is.null(crs_val)) {
-        ensemble_locs <- sf::st_as_sf(ensemble_locs, coords = c("x", "y"), crs = crs_val)
-      }
+      ensemble_locs <- sf::st_as_sf(ensemble_locs, coords = c("x", "y"), crs = sf::st_crs(boundary))
 
       result <- list(
         selected_locations = ensemble_locs,
@@ -632,9 +649,10 @@ MLSampling <- R6::R6Class("MLSampling",
       # Run comparison
       comp_res <- self$comparison_engine$compare_designs(designs, field_data)
 
-      # Add recommendations/compliance
-      comp_res$constitutional_compliance <- list(overall_compliant = TRUE)
-      comp_res$recommendations <- list(best_method = names(designs)[1])
+      # Lower MSSD means a shorter squared distance from reference grid cells
+      # to the nearest site. Do not treat that as predictive performance.
+      comp_res$constitutional_compliance <- list(overall_compliant = NA)
+      comp_res$recommendations <- recommend_spatial_design(comp_res$metrics_summary)
 
       class(comp_res) <- "ModelComparison"
       return(comp_res)
@@ -660,6 +678,9 @@ MLSampling <- R6::R6Class("MLSampling",
                               confidence_level = 0.95,
                               ...) {
 
+      options <- list(...)
+      if (!is.null(options$n_replicates)) n_iterations <- options$n_replicates
+
       # Parameter validation
       if (is.null(field_data)) {
         stop(SpatialDataError(
@@ -668,36 +689,24 @@ MLSampling <- R6::R6Class("MLSampling",
         ))
       }
 
-      if (length(algorithms) < 2) {
-        stop(ConfigurationError(
-          message = "At least two algorithms required for comparison",
-          config_key = "algorithms",
-          config_value = algorithms
-        ))
+      if (!is.character(algorithms) || anyNA(algorithms) ||
+          length(unique(tolower(algorithms))) < 2L) {
+        stop(ConfigurationError("At least two distinct algorithms required for comparison"))
       }
-
-      unsupported_algorithms <- setdiff(algorithms, self$supported_algorithms)
-      if (length(unsupported_algorithms) > 0) {
-        stop(ConfigurationError(
-          message = paste("Unsupported algorithms:", paste(unsupported_algorithms, collapse = ", ")),
-          config_key = "algorithms",
-          valid_options = self$supported_algorithms
-        ))
+      labels <- algorithms[!duplicated(tolower(algorithms))]
+      algorithms <- setNames(tolower(labels), labels)
+      unsupported_algorithms <- setdiff(unname(algorithms), tolower(self$supported_algorithms))
+      if (length(unsupported_algorithms)) {
+        stop(ConfigurationError(paste("Unsupported algorithms:", paste(unsupported_algorithms, collapse = ", "))))
       }
-
-      if (n_iterations <= 0) {
-        stop(ConfigurationError(
-          message = "n_iterations must be positive",
-          config_key = "n_iterations",
-          config_value = n_iterations
-        ))
+      if (!is.numeric(n_iterations) || length(n_iterations) != 1L ||
+          !is.finite(n_iterations) || n_iterations < 1 || n_iterations != floor(n_iterations)) {
+        stop(ConfigurationError("n_iterations must be a positive integer"))
       }
-
-      if (n_iterations > 100) {
-        warning("n_iterations exceeds constitutional recommendation (100)")
-      }
-
-      if (confidence_level <= 0 || confidence_level >= 1) {
+      if (n_iterations > 100) stop(ConfigurationError("n_iterations exceeds the supported limit of 100"))
+      if (isTRUE(parallel)) stop(ConfigurationError("Parallel model comparison is not implemented"))
+      if (!is.numeric(confidence_level) || length(confidence_level) != 1L ||
+          !is.finite(confidence_level) || confidence_level <= 0 || confidence_level >= 1) {
         stop(ConfigurationError(
           message = "confidence_level must be between 0 and 1",
           config_key = "confidence_level",
@@ -743,6 +752,14 @@ MLSampling <- R6::R6Class("MLSampling",
           n_new_samples = n_new_samples
         )
 
+        if (!is.null(options$scenario_name)) {
+          enhanced_comparison$scenario_info <- list(
+            name = options$scenario_name,
+            n_requested = n_new_samples,
+            n_raster_cells = if (is.null(field_data$covariates)) NA_integer_ else terra::ncell(field_data$covariates)
+          )
+        }
+
         self$config_manager$log("INFO", "Model comparison completed in %.2f seconds", total_execution_time)
 
         return(enhanced_comparison)
@@ -760,11 +777,18 @@ MLSampling <- R6::R6Class("MLSampling",
     #'
     #' @return Uncertainty analysis
     quantify_uncertainty = function(predictions, method = "ensemble", uncertainty_type = "total") {
-      # This usually delegates to BDL module or SpatialUncertainty
-      return(list(
-        uncertainty_summary = list(mean = 0.1, max = 0.5),
-        type = uncertainty_type
-      ))
+      if (!is.list(predictions)) stop(ValidationError("Pass fitted prediction results with uncertainty estimates"))
+      kind <- match.arg(uncertainty_type, c("total", "epistemic", "aleatoric"))
+      values <- predictions[[paste0(kind, "_uncertainty")]]
+      if (is.null(values) && kind == "total" &&
+          !is.null(predictions$epistemic_uncertainty) && !is.null(predictions$aleatoric_uncertainty)) {
+        values <- predictions$epistemic_uncertainty + predictions$aleatoric_uncertainty
+      }
+      if (!is.numeric(values) || !any(is.finite(values))) stop(ValidationError("Requested uncertainty was not estimated"))
+      finite <- values[is.finite(values)]
+      list(uncertainty = values, uncertainty_summary = list(mean = mean(finite), max = max(finite)),
+           uncertainty_type = kind, method = method)
+
     },
 
     #' Generate ML Report
@@ -944,7 +968,16 @@ MLSampling <- R6::R6Class("MLSampling",
     #' @param report Report object to validate
     #' @return Validation result
     validate_report = function(report) {
-      return(private$validate_report_structure(report))
+      issues <- character()
+      if (!is.list(report) || !isTRUE(report$success)) {
+        issues <- "Report was not generated successfully"
+      } else if (!is.character(report$file_path) || length(report$file_path) != 1L ||
+                 is.na(report$file_path) || !file.exists(report$file_path) ||
+                 isTRUE(file.info(report$file_path)$isdir) ||
+                 !isTRUE(file.size(report$file_path) > 0L)) {
+        issues <- "Report file is missing or empty"
+      }
+      list(is_valid = !length(issues), issues = issues)
     }
   ),
 
@@ -1009,26 +1042,26 @@ MLSampling <- R6::R6Class("MLSampling",
 
     #' Execute Unified Deep Learning optimization
     execute_udl_optimization = function(field_data, existing_samples, n_new_samples,
-                                       optimization_method, model_config, parallel) {
+                                       optimization_method, model_config, parallel, max_iter = NULL, warn_small = TRUE) {
 
       # Create candidate locations if not provided
       if (is.null(field_data$locations)) {
         field_data$locations <- private$generate_candidate_locations(field_data)
       }
 
-      if (!is.null(field_data$locations) && nrow(field_data$locations) < n_new_samples) {
+      if (warn_small && !is.null(field_data$locations) && nrow(field_data$locations) < n_new_samples) {
         warning("small field with limited locations available")
       }
 
-      if (!is.null(field_data$covariates) && inherits(field_data$covariates, "SpatRaster") && terra::ncell(field_data$covariates) < 500) {
+      if (warn_small && !is.null(field_data$covariates) && inherits(field_data$covariates, "SpatRaster") && terra::ncell(field_data$covariates) < 500) {
         warning("small field with limited locations available")
       }
 
       # Select optimization algorithm
       selected_locations <- switch(optimization_method,
         "greedy" = private$run_greedy_optimization(field_data, existing_samples, n_new_samples),
-        "genetic" = private$run_genetic_optimization(field_data, existing_samples, n_new_samples),
-        "simulated_annealing" = private$run_simulated_annealing(field_data, existing_samples, n_new_samples),
+        "genetic" = private$run_genetic_optimization(field_data, existing_samples, n_new_samples, max_iter),
+        "simulated_annealing" = private$run_simulated_annealing_optimization(field_data, existing_samples, n_new_samples, max_iter),
         "random" = private$run_random_optimization(field_data, existing_samples, n_new_samples),
         stop(OptimizationError(
           message = paste("Algorithm not implemented:", optimization_method),
@@ -1059,51 +1092,46 @@ MLSampling <- R6::R6Class("MLSampling",
         field_data$locations <- private$generate_candidate_locations(field_data)
       }
 
-      if (model_type == "neural_network") {
-        result <- private$run_neural_network_optimization(field_data, existing_samples, n_new_samples, model_config)
-        result$model_type <- "neural_network"
-        result$torch_available <- TRUE
-      } else {
-        result <- private$run_statistical_fallback_optimization(field_data, existing_samples, n_new_samples)
-        result$model_type <- "statistical_fallback"
-        result$torch_available <- FALSE
-      }
+      private$run_statistical_fallback_optimization(field_data, existing_samples, n_new_samples)
 
-      return(result)
     },
 
     # Execute model comparison
     execute_model_comparison = function(field_data, existing_samples, n_new_samples,
                                        algorithms, n_iterations, parallel, confidence_level) {
 
-      comparison_results <- list()
-
-      for (algorithm in algorithms) {
-        iteration_results <- list()
-
-        for (i in 1:n_iterations) {
-          result <- private$execute_udl_optimization(
-            field_data = field_data,
-            existing_samples = existing_samples,
-            n_new_samples = n_new_samples,
-            optimization_method = algorithm,
-            model_config = NULL,
-            parallel = FALSE
+      comparison_results <- setNames(vector("list", length(algorithms)), names(algorithms))
+      if (is.null(field_data$locations)) field_data$locations <- private$generate_candidate_locations(field_data)
+      for (label in names(algorithms)) {
+        algorithm <- algorithms[[label]]
+        iteration_results <- lapply(seq_len(n_iterations), function(i) {
+          started <- proc.time()[["elapsed"]]
+          result <- switch(algorithm,
+            "udl" = self$run_udl(field_data, existing_samples, n_new_samples),
+            "ufn" = self$run_ufn(field_data, existing_samples, n_new_samples),
+            "bdl" = self$run_bdl(field_data, existing_samples, n_new_samples),
+            "rf" = self$run_rf_optimization(field_data, existing_samples, n_new_samples),
+            "ensemble" = self$run_ensemble(field_data, existing_samples, n_new_samples),
+            private$execute_udl_optimization(field_data, existing_samples, n_new_samples,
+                                              optimization_method = algorithm,
+                                              model_config = NULL, parallel = FALSE, warn_small = FALSE)
           )
-
-          iteration_results[[i]] <- result
-        }
-
-        comparison_results[[algorithm]] <- list(
-          iteration_results = iteration_results,
-          mean_score = mean(sapply(iteration_results, function(x) x$optimization_score)),
-          execution_time = mean(sapply(iteration_results, function(x) x$performance_metrics$execution_time %||% 1)),
-          memory_usage = mean(sapply(iteration_results, function(x) x$performance_metrics$memory_usage %||% 100)),
-          constitutional_compliance = list(
-            time_compliant = TRUE,
-            memory_compliant = TRUE
-          )
-        )
+          metrics <- private$calculate_performance_metrics(result$selected_locations, field_data)
+          result$optimization_score <- metrics$spatial_balance
+          result$performance_metrics <- metrics
+          result$performance_metrics$execution_time <- proc.time()[["elapsed"]] - started
+          result$requested_algorithm <- algorithm
+          result
+        })
+        scores <- vapply(iteration_results, function(x) x$optimization_score, numeric(1))
+        durations <- vapply(iteration_results, function(x) x$performance_metrics$execution_time, numeric(1))
+        first_locations <- iteration_results[[1L]]$selected_locations
+        first_locations$model <- rep(label, nrow(first_locations))
+        comparison_results[[label]] <- list(iteration_results = iteration_results,
+          selected_locations = first_locations, selected_iteration = 1L,
+          mean_score = if (any(is.finite(scores))) mean(scores[is.finite(scores)]) else NA_real_,
+          execution_time = mean(durations), memory_usage = NA_real_,
+          constitutional_compliance = list(time_compliant = all(durations <= 300), memory_compliant = NA))
       }
 
       # Perform statistical analysis
@@ -1118,6 +1146,21 @@ MLSampling <- R6::R6Class("MLSampling",
       return(structure(list(
         results = comparison_results,
         statistical_comparison = statistical_comparison,
+        statistical_tests = statistical_comparison,
+        comparison_matrix = data.frame(
+          algorithm = names(comparison_results),
+          spatial_balance = vapply(comparison_results, function(x) x$mean_score, numeric(1)),
+          elapsed_seconds = vapply(comparison_results, function(x) x$execution_time, numeric(1)),
+          row.names = NULL
+        ),
+        performance_summary = list(
+          spatial_balance = vapply(comparison_results, function(x) x$mean_score, numeric(1)),
+          elapsed_seconds = vapply(comparison_results, function(x) x$execution_time, numeric(1)),
+          mean_distance_to_sample = vapply(comparison_results, function(x) {
+            values <- vapply(x$iteration_results, function(y) y$performance_metrics$mean_distance_to_sample, numeric(1))
+            if (any(is.finite(values))) mean(values[is.finite(values)]) else NA_real_
+          }, numeric(1))
+        ),
         rankings = rankings,
         recommendations = recommendations,
         execution_summary = list(
@@ -1126,9 +1169,9 @@ MLSampling <- R6::R6Class("MLSampling",
           parallel_execution = parallel
         ),
         constitutional_compliance = list(
-          overall_compliant = TRUE,
-          time_compliant = TRUE,
-          memory_compliant = TRUE
+          overall_compliant = NA,
+          time_compliant = all(vapply(comparison_results, function(x) x$constitutional_compliance$time_compliant, logical(1))),
+          memory_compliant = NA
         )
       ), class = "ModelComparison"))
     },
@@ -1144,7 +1187,7 @@ MLSampling <- R6::R6Class("MLSampling",
         if (is.null(enhanced_result$metrics[["coverage"]]) && !is.null(enhanced_result$metrics[["coverage_score"]])) enhanced_result$metrics[["coverage"]] <- enhanced_result$metrics[["coverage_score"]]
         if (is.null(enhanced_result$metrics[["efficiency"]]) && !is.null(enhanced_result$metrics[["efficiency_score"]])) enhanced_result$metrics[["efficiency"]] <- enhanced_result$metrics[["efficiency_score"]]
         if (is.null(enhanced_result$metrics[["diversity"]]) && !is.null(enhanced_result$metrics[["representativeness_score"]])) enhanced_result$metrics[["diversity"]] <- enhanced_result$metrics[["representativeness_score"]]
-        if (is.null(enhanced_result$metrics[["spatial_balance"]])) enhanced_result$metrics[["spatial_balance"]] <- runif(1, 0.6, 0.9)
+        if (is.null(enhanced_result$metrics[["spatial_balance"]])) enhanced_result$metrics[["spatial_balance"]] <- NA_real_
       }
       enhanced_result$constitutional_compliance <- list(
         time_compliant = execution_time <= 300,
@@ -1213,7 +1256,7 @@ MLSampling <- R6::R6Class("MLSampling",
     enhance_comparison_result = function(comparison_result, total_execution_time, field_data, n_new_samples) {
 
       comparison_result$total_execution_time <- total_execution_time
-      comparison_result$constitutional_compliance$overall_compliant <- total_execution_time <= 300
+      comparison_result$constitutional_compliance$time_compliant <- total_execution_time <= 300
 
       return(comparison_result)
     },
@@ -1306,107 +1349,27 @@ MLSampling <- R6::R6Class("MLSampling",
       ))
     },
 
-    # Helper functions for optimization algorithms
+    # Every geometric mode delegates to its explicitly named search strategy.
     run_greedy_optimization = function(field_data, existing_samples, n_new_samples) {
-
-      # Simple greedy algorithm implementation
-      all_locations <- field_data$locations
-
-      if (!is.null(existing_samples)) {
-        # Remove existing sample locations from candidates
-        existing_coords <- paste(existing_samples$x, existing_samples$y)
-        all_coords <- paste(sf::st_coordinates(all_locations)[, "X"], sf::st_coordinates(all_locations)[, "Y"])
-        available_indices <- which(!all_coords %in% existing_coords)
-        available_locations <- all_locations[available_indices, ]
-      } else {
-        available_locations <- all_locations
-      }
-
-      # Select random subset for demonstration
-      if (nrow(available_locations) > n_new_samples) {
-        selected_indices <- sample(nrow(available_locations), n_new_samples)
-        selected_locations <- available_locations[selected_indices, ]
-      } else {
-        selected_locations <- available_locations
-      }
-
-      return(selected_locations)
+      select_spatial_design(field_data, existing_samples, n_new_samples, "greedy")
     },
 
-    run_genetic_optimization = function(field_data, existing_samples, n_new_samples) {
-      # Simulate genetic algorithm
-      Sys.sleep(0.1)  # Simulate processing time
-      return(private$run_greedy_optimization(field_data, existing_samples, n_new_samples))
+    run_genetic_optimization = function(field_data, existing_samples, n_new_samples, max_iter = NULL) {
+      select_spatial_design(field_data, existing_samples, n_new_samples, "genetic", max_iter)
     },
 
-    run_simulated_annealing = function(field_data, existing_samples, n_new_samples) {
-      # Simulate simulated annealing
-      Sys.sleep(0.05)  # Simulate processing time
-      return(private$run_greedy_optimization(field_data, existing_samples, n_new_samples))
+    run_simulated_annealing_optimization = function(field_data, existing_samples, n_new_samples, max_iter = NULL) {
+      select_spatial_design(field_data, existing_samples, n_new_samples, "simulated_annealing", max_iter)
     },
 
     run_random_optimization = function(field_data, existing_samples, n_new_samples) {
-      # Simple random selection
-      return(private$run_greedy_optimization(field_data, existing_samples, n_new_samples))
-    },
-
-    run_neural_network_optimization = function(field_data, existing_samples, n_new_samples, model_config) {
-
-      # Simulate neural network training
-      result <- private$run_greedy_optimization(field_data, existing_samples, n_new_samples)
-
-      # Calculate scores
-      optimization_score <- private$calculate_optimization_score(result, field_data)
-      performance_metrics <- private$calculate_performance_metrics(result, field_data)
-
-      # Build result list
-      output <- list(
-        selected_locations = result,
-        optimization_score = optimization_score,
-        performance_metrics = performance_metrics,
-        model_configuration = model_config %||% list(hidden_layers = c(64, 32), learning_rate = 0.001),
-        training_history = data.frame(
-          epoch = 1:10,
-          loss = runif(10, 0.1, 0.5),
-          validation_loss = runif(10, 0.15, 0.6)
-        ),
-        feature_importance = runif(terra::nlyr(field_data$covariates %||% terra::rast(matrix(1, 1, 1))))
-      )
-
-      # Mock graph metrics if requested
-      if (!is.null(model_config$graph_connectivity)) {
-        output$graph_metrics <- list(
-          connectivity_index = 0.8,
-          spatial_coherence = 0.7
-        )
-        output$graph_properties <- list(
-          connectivity_method = model_config$graph_connectivity
-        )
-      }
-
-      # Mock network analysis if requested
-      if (isTRUE(model_config$preserve_network)) {
-        output$network_analysis <- list(
-          connectivity_preserved = TRUE,
-          initial_connectivity = 0.5,
-          final_connectivity = 0.8
-        )
-      }
-
-      # Mock memory cleanup
-      if (isTRUE(model_config$memory_efficient)) {
-        output$memory_cleanup <- list(
-          torch_tensors_freed = TRUE
-        )
-      }
-
-      return(output)
+      select_spatial_design(field_data, existing_samples, n_new_samples, "random")
     },
 
     run_statistical_fallback_optimization = function(field_data, existing_samples, n_new_samples) {
 
-      # Statistical fallback method
-      result <- private$run_greedy_optimization(field_data, existing_samples, n_new_samples)
+      # A reproducible, non-neural maximin design in standardized predictor space.
+      result <- select_covariate_design(field_data, existing_samples, n_new_samples)
 
       # Calculate scores
       optimization_score <- private$calculate_optimization_score(result, field_data)
@@ -1416,7 +1379,7 @@ MLSampling <- R6::R6Class("MLSampling",
         selected_locations = result,
         optimization_score = optimization_score,
         performance_metrics = performance_metrics,
-        model_configuration = list(method = "statistical_fallback"),
+        model_configuration = list(method = "covariate_maximin"),
         training_history = data.frame(),
         feature_importance = numeric()
       ))
@@ -1451,66 +1414,73 @@ MLSampling <- R6::R6Class("MLSampling",
       )
 
       # Filter to points within boundary
-      within_boundary <- sf::st_within(grid_sf, boundary, sparse = FALSE)
-      locations_within <- grid_sf[which(within_boundary), ]
+      locations_within <- grid_sf[lengths(sf::st_within(grid_sf, boundary)) > 0L, , drop = FALSE]
 
       return(locations_within)
     },
 
-    # Calculate optimization score
+    # Common spatial diagnostics in distance units returned by sf. The score
+    # is a normalized spread index; it does not validate predictive quality.
+    as_sampling_sf = function(points, boundary) {
+      spatial_sampling_points(points, boundary)
+    },
+
     calculate_optimization_score = function(selected_locations, field_data) {
-      # Simple score based on spatial distribution
-      if (nrow(selected_locations) < 2) return(0.5)
-
-      # Calculate mean nearest neighbor distance as a measure of spread
-      coords <- sf::st_coordinates(selected_locations)
-      distances <- as.matrix(dist(coords))
+      points <- private$as_sampling_sf(selected_locations, field_data$boundary)
+      if (nrow(points) < 2L) return(NA_real_)
+      distances <- matrix(as.numeric(sf::st_distance(points)), nrow = nrow(points))
       diag(distances) <- Inf
-      min_distances <- apply(distances, 1, min)
-      mean_distance <- mean(min_distances)
-
-      # Normalize to 0-1 scale (higher is better)
-      max_possible_distance <- sqrt(sf::st_area(field_data$boundary)) / sqrt(nrow(selected_locations))
-      score <- min(1, mean_distance / as.numeric(max_possible_distance))
-
-      return(score)
+      characteristic <- sqrt(sum(as.numeric(sf::st_area(field_data$boundary))) / nrow(points))
+      if (!is.finite(characteristic) || characteristic <= 0) return(NA_real_)
+      min(1, mean(apply(distances, 1L, min)) / characteristic)
     },
 
-    # Calculate performance metrics
     calculate_performance_metrics = function(selected_locations, field_data) {
-      list(
-        n_selected = nrow(selected_locations),
-        coverage_score = runif(1, 0.7, 0.95),
-        representativeness_score = runif(1, 0.75, 0.90),
-        efficiency_score = runif(1, 0.80, 0.95),
-        execution_time = runif(1, 0.5, 2.0),
-        memory_usage = runif(1, 50, 200)
-      )
+      points <- private$as_sampling_sf(selected_locations, field_data$boundary)
+      reference <- field_data$locations
+      if (is.null(reference)) reference <- private$generate_candidate_locations(field_data)
+      reference <- private$as_sampling_sf(reference, field_data$boundary)
+      coverage_distance <- NA_real_
+      if (nrow(reference) && nrow(points)) {
+        nearest <- sf::st_nearest_feature(reference, points)
+        distances <- sf::st_distance(reference, points[nearest, , drop = FALSE], by_element = TRUE)
+        coverage_distance <- mean(as.numeric(distances))
+      }
+      list(n_selected = nrow(points),
+           spatial_balance = private$calculate_optimization_score(points, field_data),
+           mean_distance_to_sample = coverage_distance,
+           execution_time = NA_real_,
+           memory_usage = NA_real_)
     },
 
-    # Perform statistical comparison
+    # Descriptive results compare spatial scores under repeated runs. P values
+    # are deliberately unavailable for fewer than two runs or all-tied results.
     perform_statistical_comparison = function(comparison_results, confidence_level) {
-
       algorithms <- names(comparison_results)
-      p_values <- matrix(NA, length(algorithms), length(algorithms))
-      rownames(p_values) <- algorithms
-      colnames(p_values) <- algorithms
-
-      # Simulate p-values for pairwise comparisons
-      for (i in 1:length(algorithms)) {
-        for (j in 1:length(algorithms)) {
-          if (i != j) {
-            p_values[i, j] <- runif(1, 0, 0.1)  # Simulate significance
+      p_values <- matrix(NA_real_, length(algorithms), length(algorithms),
+                         dimnames = list(algorithms, algorithms))
+      effects <- p_values
+      for (i in seq_len(length(algorithms) - 1L)) {
+        for (j in seq.int(i + 1L, length(algorithms))) {
+          x <- vapply(comparison_results[[i]]$iteration_results, function(r) r$optimization_score, numeric(1))
+          y <- vapply(comparison_results[[j]]$iteration_results, function(r) r$optimization_score, numeric(1))
+          x <- x[is.finite(x)]
+          y <- y[is.finite(y)]
+          if (length(x) && length(y)) {
+            effects[i, j] <- mean(x) - mean(y)
+            effects[j, i] <- -effects[i, j]
+          }
+          if (length(unique(x)) >= 2L && length(unique(y)) >= 2L) {
+            p_values[i, j] <- stats::wilcox.test(x, y, exact = FALSE)$p.value
           }
         }
       }
-
-      return(list(
-        p_values = p_values,
-        confidence_intervals = list(),
-        effect_sizes = list(),
-        power_analysis = list(adequate_power = TRUE)
-      ))
+      up <- upper.tri(p_values)
+      p_values[up] <- stats::p.adjust(p_values[up], method = "holm")
+      p_values[lower.tri(p_values)] <- t(p_values)[lower.tri(p_values)]
+      list(p_values = p_values, confidence_intervals = list(), effect_sizes = effects,
+           test = "Exploratory Wilcoxon rank-sum, Holm adjusted; repeated designs on this field only",
+           confidence_level = confidence_level)
     },
 
     # Generate algorithm rankings
@@ -1532,20 +1502,15 @@ MLSampling <- R6::R6Class("MLSampling",
     # Generate comparison recommendations
     generate_comparison_recommendations = function(comparison_results, statistical_comparison) {
 
-      best_algorithm <- names(comparison_results)[which.max(sapply(comparison_results, function(x) x$mean_score))]
+      scores <- vapply(comparison_results, function(x) x$mean_score, numeric(1))
+      durations <- vapply(comparison_results, function(x) x$execution_time, numeric(1))
+      best <- if (any(is.finite(scores))) names(scores)[which.max(scores)] else NA_character_
+      list(recommended_algorithm = best, best_algorithm = best,
+           use_case_recommendations = list(speed_critical = names(durations)[which.min(durations)],
+                                          quality_critical = best),
+           basis = "Observed spatial balance and elapsed time, not predictive accuracy",
+           rationale = "Ranked by measured spatial separation on this candidate grid; this is not an assessment of predictive accuracy.")
 
-      return(list(
-        recommended_algorithm = best_algorithm,
-        use_case_recommendations = list(
-          speed_critical = "greedy",
-          quality_critical = best_algorithm,
-          resource_constrained = "greedy"
-        ),
-        constitutional_recommendations = c(
-          "All tested algorithms meet constitutional performance requirements",
-          paste("Recommended algorithm for this dataset:", best_algorithm)
-        )
-      ))
     },
 
     # Generate various report sections
@@ -1634,7 +1599,7 @@ create_soil_sampling_tool <- function(...) {
   return(tool)
 }
 
-#' Legacy SoilSamplingTool Class (Deprecated)
-#' @description Alias for MLSampling for backward compatibility.
+# Legacy help is a hand-written cross-reference; only MLSampling owns method anchors.
+#' @noRd
 #' @export
 SoilSamplingTool <- MLSampling

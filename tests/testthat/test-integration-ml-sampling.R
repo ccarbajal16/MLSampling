@@ -27,7 +27,7 @@ create_test_data <- function() {
   boundary <- terra::as.polygons(terra::ext(r))
   terra::crs(boundary) <- "EPSG:4326"
   
-  existing <- data.frame(x = runif(5), y = runif(5), id = 1:5, target = rnorm(5))
+  existing <- data.frame(x = runif(16), y = runif(16), id = seq_len(16), target = rnorm(16))
   existing_sf <- sf::st_as_sf(existing, coords = c("x", "y"), crs = "EPSG:4326")
   
   return(list(

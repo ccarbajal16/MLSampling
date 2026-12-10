@@ -37,13 +37,9 @@ ResourceManager <- R6::R6Class("ResourceManager",
     #'
     #' @return Current memory usage in MB
     check_memory = function() {
-      if (requireNamespace("pryr", quietly = TRUE)) {
-        return(as.numeric(pryr::mem_used()) / (1024^2))
-      } else {
-        # Fallback estimation based on R gc
-        gc_info <- gc()
-        return(sum(gc_info[, 2]) * 8 / (1024^2)) # Approximate
-      }
+      # gc() reports used Ncells and Vcells in MiB in its second column.
+      # This measures R heap usage, not native allocations made by libraries.
+      sum(gc()[, 2L])
     },
     
     #' Validate if operation fits in memory
@@ -81,26 +77,34 @@ ResourceManager <- R6::R6Class("ResourceManager",
     #' @return Combined results
     process_in_batches = function(data, batch_fn, batch_size = 1000, combine_fn = rbind, progress_manager = NULL) {
       
-      n_total <- if (is.matrix(data) || is.data.frame(data)) nrow(data) else length(data)
+      if (!is.numeric(batch_size) || length(batch_size) != 1L ||
+          !is.finite(batch_size) || batch_size < 1 || batch_size != floor(batch_size)) {
+        stop("batch_size must be a positive whole number", call. = FALSE)
+      }
+
+      by_row <- is.matrix(data) || is.data.frame(data)
+      n_total <- if (by_row) nrow(data) else length(data)
       n_batches <- ceiling(n_total / batch_size)
-      
-      results <- list()
-      
+      results <- vector("list", n_batches)
+      if (n_batches == 0L) {
+        return(if (is.null(combine_fn)) results else do.call(combine_fn, results))
+      }
+
       if (!is.null(progress_manager)) {
         progress_manager$start_progress(n_batches, format = "  Batch processing [:bar] :percent eta: :eta")
       }
       
-      for (i in 1:n_batches) {
+      for (i in seq_len(n_batches)) {
         start_idx <- (i - 1) * batch_size + 1
         end_idx <- min(i * batch_size, n_total)
         
         # Extract batch
-        if (is.matrix(data) || is.data.frame(data)) {
-          batch_data <- data[start_idx:end_idx, , drop = FALSE]
+        batch_data <- if (by_row) {
+          data[start_idx:end_idx, , drop = FALSE]
         } else {
-          batch_data <- data[start_idx:end_idx]
+          data[start_idx:end_idx]
         }
-        
+
         # Process batch
         batch_result <- tryCatch(
           batch_fn(batch_data),
@@ -108,7 +112,7 @@ ResourceManager <- R6::R6Class("ResourceManager",
             stop(ResourceError("Batch processing failed", batch_index = i, batch_start = start_idx, batch_end = end_idx, original_error = conditionMessage(e)))
           }
         )
-        results[[i]] <- batch_result
+        results[i] <- list(batch_result)
         
         # Check memory
         if (i %% 10 == 0) gc()

@@ -8,8 +8,8 @@ test_that("MLSampling$compare_models() method contract", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633"),
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633"),
     metadata = list(n_locations = 100)
   )
 
@@ -42,7 +42,7 @@ test_that("MLSampling$compare_models() method contract", {
 
   # Test comparison result structure
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 5)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 5, algorithms = c("greedy", "random"), n_iterations = 2)
 
     all(c("results", "statistical_comparison", "rankings", "recommendations",
           "execution_summary", "constitutional_compliance") %in% names(comparison_result))
@@ -54,14 +54,14 @@ test_that("MLSampling$compare_models() performance metrics", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(x = c(10, 20), y = c(10, 20))
 
   # Test execution time comparison
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 5)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 5, algorithms = c("greedy", "random"), n_iterations = 2)
 
     all(sapply(comparison_result$results, function(x) {
       !is.null(x$execution_time) && is.numeric(x$execution_time)
@@ -70,7 +70,7 @@ test_that("MLSampling$compare_models() performance metrics", {
 
   # Test memory usage comparison
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 5)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 5, algorithms = c("greedy", "random"), n_iterations = 2)
 
     all(sapply(comparison_result$results, function(x) {
       !is.null(x$memory_usage) && is.numeric(x$memory_usage)
@@ -79,7 +79,7 @@ test_that("MLSampling$compare_models() performance metrics", {
 
   # Test optimization score comparison (using mean_score for comparison results)
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 5)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 5, algorithms = c("greedy", "random"), n_iterations = 2)
 
     all(sapply(comparison_result$results, function(x) {
       !is.null(x$mean_score) &&
@@ -89,7 +89,7 @@ test_that("MLSampling$compare_models() performance metrics", {
 
   # Test constitutional compliance comparison
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 5)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 5, algorithms = c("greedy", "random"), n_iterations = 2)
 
     all(sapply(comparison_result$results, function(x) {
       !is.null(x$constitutional_compliance) &&
@@ -104,8 +104,8 @@ test_that("MLSampling$compare_models() statistical analysis", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(x = c(10, 20, 30), y = c(10, 20, 30))
 
@@ -115,6 +115,7 @@ test_that("MLSampling$compare_models() statistical analysis", {
       field_data = field_data,
       existing_samples = existing_samples,
       n_new_samples = 5,
+      algorithms = c("greedy", "random"),
       n_iterations = 10
     )
 
@@ -129,7 +130,8 @@ test_that("MLSampling$compare_models() statistical analysis", {
       field_data = field_data,
       existing_samples = existing_samples,
       n_new_samples = 5,
-      n_iterations = 5,
+      algorithms = c("greedy", "random"),
+      n_iterations = 3,
       confidence_level = 0.95
     )
 
@@ -142,8 +144,8 @@ test_that("MLSampling$compare_models() parameter validation", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
 
   # Test invalid algorithms parameter
@@ -164,14 +166,11 @@ test_that("MLSampling$compare_models() parameter validation", {
     )
   }, "n_iterations.*positive")
 
-  # Test excessive iterations (constitutional limit)
-  expect_warning({
-    tool$compare_models(
-      field_data = field_data,
-      n_new_samples = 5,
-      n_iterations = 1000
-    )
-  }, "iterations.*exceed.*constitutional")
+  # Requests beyond the bounded comparison budget are rejected before work.
+  expect_error(
+    tool$compare_models(field_data = field_data, n_new_samples = 5, n_iterations = 1000),
+    "exceeds the supported limit"
+  )
 
   # Test invalid confidence level
   expect_error({
@@ -188,24 +187,16 @@ test_that("MLSampling$compare_models() parallel execution", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(x = c(10, 20), y = c(10, 20))
 
-  # Test parallel execution configuration
-  expect_true({
-    comparison_result <- tool$compare_models(
-      field_data = field_data,
-      existing_samples = existing_samples,
-      n_new_samples = 5,
-      parallel = TRUE,
-      n_cores = 2
-    )
-
-    !is.null(comparison_result$execution_summary$parallel_execution) &&
-    comparison_result$execution_summary$parallel_execution == TRUE
-  })
+  # Do not report parallel execution when scheduling remains serial.
+  expect_error(
+    tool$compare_models(field_data, existing_samples, n_new_samples = 5, parallel = TRUE),
+    "Parallel model comparison is not implemented"
+  )
 })
 
 test_that("MLSampling$compare_models() constitutional compliance", {
@@ -214,8 +205,8 @@ test_that("MLSampling$compare_models() constitutional compliance", {
 
   # Create larger dataset for constitutional testing
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,1000,1000,0,0,1000,1000,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(10000), 100, 100), crs = "EPSG:32633")
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,1000,0,1000,1000,0,1000,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(10000), 100, 100), extent = terra::ext(0, 1000, 0, 1000), crs = "EPSG:32633")
   )
   existing_samples <- data.frame(
     x = runif(10, 0, 1000),
@@ -228,27 +219,29 @@ test_that("MLSampling$compare_models() constitutional compliance", {
     comparison_result <- tool$compare_models(
       field_data = field_data,
       existing_samples = existing_samples,
-      n_new_samples = 50
+      n_new_samples = 50,
+      algorithms = c("greedy", "random"), n_iterations = 2
     )
     total_time <- as.numeric(Sys.time() - start_time)
 
-    total_time <= 300 && comparison_result$constitutional_compliance$overall_compliant
+    total_time <= 300 && comparison_result$constitutional_compliance$time_compliant
   })
 
-  # Test memory usage compliance across all algorithms
+  # Do not infer memory compliance from elapsed time.
   expect_true({
     comparison_result <- tool$compare_models(
       field_data = field_data,
       existing_samples = existing_samples,
-      n_new_samples = 50
+      n_new_samples = 50,
+      algorithms = c("greedy", "random"), n_iterations = 2
     )
 
-    comparison_result$constitutional_compliance$memory_compliant
+    is.na(comparison_result$constitutional_compliance$memory_compliant)
   })
 
   # Test that comparison identifies constitutional violations
   expect_true({
-    comparison_result <- tool$compare_models(field_data, existing_samples, 50)
+    comparison_result <- tool$compare_models(field_data, existing_samples, 50, algorithms = c("greedy", "random"), n_iterations = 2)
 
     # Should track constitutional compliance for each algorithm
     all(sapply(comparison_result$results, function(x) {

@@ -63,3 +63,11 @@ test_that("VisualizationService generates design comparison plot", {
   expect_true(file.exists(output_file))
   expect_true(result$success)
 })
+
+test_that("feature importance accepts the table returned by Random Forest", {
+  importance <- data.frame(feature = c("elevation", "gradient"), importance = c(2.5, 7.25))
+  output <- VisualizationService$new()$plot_feature_importance(importance)
+  expect_true(output$success)
+  expect_equal(as.character(output$plot$data$feature), importance$feature)
+  expect_equal(output$plot$data$importance, importance$importance)
+})

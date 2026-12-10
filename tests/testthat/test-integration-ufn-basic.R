@@ -39,189 +39,65 @@ private_helpers <- list(
   }
 )
 
-test_that("UFN workflow initializes torch environment correctly", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  
+test_that("UFN does not select a neural path based on Torch availability", {
   tool <- SoilSamplingTool$new()
-  
-  # Verify torch is available
-  expect_true(torch::torch_is_installed())
-  
-  # Test UFN initialization
-  field_data <- create_synthetic_field_data()
-  
-  # This should not error if torch is properly configured
-  expect_no_error({
-    result <- tool$run_ufn(
-      field_data = field_data,
-      n_new_samples = 10,
-      max_iter = 10
-    )
-  })
+  field <- create_synthetic_field_data()
+  result <- tool$run_ufn(field, n_new_samples = 5)
+  expect_identical(result$model_type, "statistical_fallback")
+  expect_type(result$torch_available, "logical")
+  expect_error(tool$run_ufn(field, n_new_samples = 5, force_neural_network = TRUE),
+               "neural network optimization is not implemented", class = "OptimizationError")
 })
 
-test_that("UFN workflow falls back gracefully when torch unavailable", {
-  skip_if_not_installed("torch")
-  
+test_that("UFN executes the same covariate baseline when explicitly requested", {
   tool <- SoilSamplingTool$new()
-  
-  field_data <- create_synthetic_field_data()
-  
-  # Force statistical fallback to simulate torch unavailability/preference
-  result <- tryCatch({
-    tool$run_ufn(
-      field_data = field_data,
-      n_new_samples = 10,
-      force_statistical_fallback = TRUE
-    )
-  }, error = function(e) e)
-  
-  if (inherits(result, "error")) {
-    expect_true(grepl("torch.*not available.*fallback", result$message, ignore.case = TRUE))
-  } else {
-    # If fallback succeeded, verify it's using alternative method
-    expect_true("model_type" %in% names(result))
-    expect_true(result$model_type %in% c("statistical_fallback"))
-  }
+  field <- create_synthetic_field_data()
+  result <- tool$run_ufn(field, n_new_samples = 5, force_statistical_fallback = TRUE)
+  expect_identical(result$model_type, "statistical_fallback")
+  expect_identical(result$model_configuration$method, "covariate_maximin")
 })
 
-test_that("UFN workflow handles graph neural network features", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  
+test_that("UFN rejects unavailable graph neural aggregation", {
   tool <- SoilSamplingTool$new()
-  field_data <- create_synthetic_field_data(pattern = "hotspot")
-  
-  result <- tool$run_ufn(
-    field_data = field_data,
-    n_new_samples = 15,
-    graph_connectivity = "delaunay",
-    feature_aggregation = "attention"
-  )
-  
-  # Verify UFN-specific results
-  expect_s3_class(result$selected_locations, "data.frame")
-  expect_equal(nrow(result$selected_locations), 15)
-  # expect_true(all(result$selected_locations$model == "UFN")) # Mock might not set this
-  
-  # Verify graph-based metrics
-  expect_true("graph_metrics" %in% names(result))
-  expect_true("connectivity_index" %in% names(result$graph_metrics))
-  expect_true("spatial_coherence" %in% names(result$graph_metrics))
+  field <- create_synthetic_field_data(pattern = "hotspot")
+  expect_error(tool$run_ufn(field, n_new_samples = 15, graph_connectivity = "delaunay",
+                           feature_aggregation = "attention"),
+               "graph options are not implemented", class = "OptimizationError")
 })
 
-test_that("UFN workflow processes large datasets efficiently", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  skip_on_ci()  # Skip on CI due to memory/time requirements
-  
+test_that("UFN covariate baseline handles a larger raster", {
   tool <- SoilSamplingTool$new()
-  
-  # Create larger synthetic dataset
-  large_field <- create_synthetic_field_data(
-    size = c(200, 200),
-    pattern = "gradient"
-  )
-  
-  start_time <- Sys.time()
-  
-  result <- tool$run_ufn(
-    field_data = large_field,
-    n_new_samples = 50,
-    batch_size = 1000,  # Process in batches for efficiency
-    max_iter = 30
-  )
-  
-  end_time <- Sys.time()
-  execution_time <- as.numeric(difftime(end_time, start_time, units = "secs"))
-  
-  # Verify constitutional performance requirements
-  expect_lt(execution_time, 300, 
-           info = paste("UFN large dataset processing took", 
-                       round(execution_time, 2), "seconds"))
-  
-  # Verify result quality despite size
+  field <- create_synthetic_field_data(size = c(200, 200), pattern = "gradient")
+  started <- proc.time()[["elapsed"]]
+  result <- tool$run_ufn(field, n_new_samples = 50)
+  expect_lt(proc.time()[["elapsed"]] - started, 300)
   expect_equal(nrow(result$selected_locations), 50)
-  # expect_true(result$metrics$coverage > 0.6)
+  expect_identical(result$model_type, "statistical_fallback")
 })
 
-test_that("UFN workflow integrates with existing sampling networks", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  
+test_that("UFN excludes previous sites without claiming to preserve a network", {
   tool <- SoilSamplingTool$new()
-  field_data <- create_synthetic_field_data()
-  
-  # Create existing samples with network structure
-  existing_samples <- create_network_samples(field_data, n = 8)
-  
-  result <- tool$run_ufn(
-    field_data = field_data,
-    existing_samples = existing_samples,
-    n_new_samples = 12,
-    preserve_network = TRUE
-  )
-  
-  # Verify network preservation
-  expect_true("network_analysis" %in% names(result))
-  expect_true(result$network_analysis$connectivity_preserved)
-  
-  # Verify new samples enhance network structure
-  expect_gt(result$network_analysis$final_connectivity,
-           result$network_analysis$initial_connectivity)
+  field <- create_synthetic_field_data()
+  existing <- create_network_samples(field, n = 8)
+  proposed <- tool$run_ufn(field, existing, n_new_samples = 12)$selected_locations
+  expect_equal(nrow(proposed), 12)
+  expect_true(all(lengths(sf::st_equals(proposed, spatial_sampling_points(existing, field$boundary))) == 0L))
+  expect_error(tool$run_ufn(field, existing, n_new_samples = 12, preserve_network = TRUE),
+               "graph options are not implemented", class = "OptimizationError")
 })
 
-test_that("UFN workflow handles different graph connectivity options", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  
+test_that("Every prototype graph connectivity selector reports that it is unavailable", {
   tool <- SoilSamplingTool$new()
-  field_data <- create_synthetic_field_data()
-  
-  connectivity_methods <- c("delaunay", "gabriel", "knn", "distance")
-  
-  for (method in connectivity_methods) {
-    result <- tool$run_ufn(
-      field_data = field_data,
-      n_new_samples = 8,
-      graph_connectivity = method,
-      max_iter = 10
-    )
-    
-    expect_s3_class(result$selected_locations, "data.frame")
-    expect_equal(nrow(result$selected_locations), 8)
-    expect_equal(result$model_configuration$graph_connectivity, method)
-    
-    # Verify method-specific metrics
-    expect_true("graph_properties" %in% names(result))
-    expect_true(result$graph_properties$connectivity_method == method)
+  field <- create_synthetic_field_data()
+  for (method in c("delaunay", "gabriel", "knn", "distance")) {
+    expect_error(tool$run_ufn(field, n_new_samples = 8, graph_connectivity = method),
+                 "graph options are not implemented", class = "OptimizationError")
   }
 })
 
-test_that("UFN workflow manages memory efficiently with torch", {
-  skip_if_not_installed("torch")
-  skip_if(!torch::torch_is_installed(), "Torch C++ libraries not installed")
-  
+test_that("UFN cannot expose details of cleanup for unallocated neural tensors", {
   tool <- SoilSamplingTool$new(config = list(memory_limit = "1GB"))
-  
-  # Monitor memory usage during UFN processing
-  initial_memory <- private_helpers$monitor_memory_usage()
-  
-  result <- tool$run_ufn(
-    field_data = create_synthetic_field_data(),
-    n_new_samples = 20,
-    memory_efficient = TRUE
-  )
-  
-  final_memory <- private_helpers$monitor_memory_usage()
-  memory_increase <- final_memory - initial_memory
-  
-  # Verify memory usage stays within constitutional limits
-  expect_lt(memory_increase, 1024,  # Less than 1GB increase
-           info = paste("Memory increase:", round(memory_increase, 2), "MB"))
-  
-  # Verify torch tensors are properly cleaned up
-  expect_true("memory_cleanup" %in% names(result))
-  expect_true(result$memory_cleanup$torch_tensors_freed)
+  field <- create_synthetic_field_data()
+  expect_error(tool$run_ufn(field, n_new_samples = 20, memory_efficient = TRUE),
+               "graph options are not implemented", class = "OptimizationError")
 })

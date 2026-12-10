@@ -1,18 +1,15 @@
 Package: MLSampling
-Title: Machine Learning-Based Spatial Sampling Optimization Framework
-Version: 0.0.3.9000
-Date: 2026-08-03
+Title: Spatial Sampling Design with Random Forests and Raster Covariates
+Version: 0.1.0
 Authors@R:
     person(given = "Carlos",
            family = "Carbajal",
            role = c("aut", "cre"),
            email = "ccarbajal@educagis.com")
-Description: Comprehensive machine learning-based spatial sampling optimization framework integrating 
-    Bayesian Deep Learning (BDL), Random Forest optimization, Unified Deep Learning (UDL), and 
-    Unified Feature Network (UFN) models. Provides advanced ML techniques for uncertainty quantification, 
-    feature importance analysis, and systematic sampling design comparison with comprehensive performance 
-    metrics and reporting capabilities. Follows constitutional principles for R spatial analysis excellence 
-    with modern terra/sf packages.
+Description: Selects field sampling locations using spatial separation, numeric
+    raster covariates, and random forests. Includes geometric and random design
+    baselines, comparison of candidate designs using observed spatial distances,
+    and a linear-model approximation for prediction uncertainty.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
@@ -23,7 +20,6 @@ Imports:
     terra (>= 1.7.0),
     sf (>= 1.0.0),
     units,
-    torch (>= 0.11.0),
     R6 (>= 2.5.0),
     dplyr,
     ggplot2,
@@ -36,6 +32,7 @@ Imports:
     stats,
     utils
 Suggests:
+    torch (>= 0.11.0),
     testthat (>= 3.1.0),
     roxygen2 (>= 7.2.0),
     covr (>= 3.6.0),

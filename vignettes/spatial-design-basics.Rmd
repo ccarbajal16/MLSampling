@@ -1,0 +1,50 @@
+---
+title: "Spatial sampling design with MLSampling"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Spatial sampling design with MLSampling}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+Use a study polygon, numeric raster covariates, and (for Random Forest) a
+table of measured responses. This example is synthetic and demonstrates the
+interface, not field validation.
+
+```{r}
+library(MLSampling)
+outline <- rbind(c(0, 0), c(100, 0), c(100, 100), c(0, 100), c(0, 0))
+boundary <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(outline)), crs = 32618))
+covariate <- terra::rast(nrows = 25, ncols = 25, xmin = 0, xmax = 100,
+                        ymin = 0, ymax = 100, crs = "EPSG:32618")
+cells <- terra::xyFromCell(covariate, seq_len(terra::ncell(covariate)))
+terra::values(covariate) <- cells[, 1] + 0.5 * cells[, 2]
+names(covariate) <- "gradient"
+field <- list(boundary = boundary, covariates = covariate)
+tool <- create_ml_sampling_tool(interactive = FALSE)
+```
+
+The greedy design spreads points geometrically. The random design is a
+baseline. Comparison measures nearest-sample distance, separation and elapsed
+time; it does not measure prediction quality.
+
+```{r}
+set.seed(104)
+designs <- tool$compare_models(field, n_new_samples = 5,
+                               algorithms = c("greedy", "random"),
+                               n_iterations = 1)
+designs$comparison_matrix
+```
+
+The Random Forest path estimates tree disagreement to rank new sites. Its
+out-of-bag diagnostics are not an independent spatial validation and its
+disagreement score is not a calibrated prediction interval.
+
+```{r}
+indices <- sample.int(nrow(cells), 35)
+samples <- data.frame(x = cells[indices, 1], y = cells[indices, 2])
+samples$response <- 2 * samples$x - samples$y + stats::rnorm(nrow(samples), sd = 2)
+rf <- tool$run_rf_optimization(field, samples, n_new_samples = 5)
+rf$model_performance
+sf::st_coordinates(rf$selected_locations)
+```

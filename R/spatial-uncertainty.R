@@ -95,14 +95,31 @@ SpatialUncertainty <- R6::R6Class("SpatialUncertainty",
         stop(paste("UncertaintyError: Invalid uncertainty types:", paste(invalid_types, collapse = ", ")))
       }
       
-      # Calculate uncertainties based on method
-      uncertainty_result <- switch(method,
-        "bdl" = private$calculate_bdl_uncertainties(predictions, uncertainty_types),
-        "rf" = private$calculate_rf_uncertainties(predictions, uncertainty_types),
-        "ensemble" = private$calculate_ensemble_uncertainties(predictions, uncertainty_types),
-        "statistical" = private$calculate_statistical_uncertainties(predictions, uncertainty_types)
-      )
-      
+      if (!is.list(predictions) || !is.numeric(predictions$mean)) {
+        stop("UncertaintyError: provide fitted means and measured uncertainty components")
+      }
+      epistemic <- predictions$epistemic_uncertainty
+      if (is.null(epistemic) && !is.null(predictions$mc_samples)) {
+        epistemic <- apply(predictions$mc_samples, 1L, stats::var)
+      }
+      if (is.null(epistemic) && method == "rf") epistemic <- predictions$prediction_variance
+      if (is.null(epistemic) && method == "ensemble" && !is.null(predictions$ensemble_predictions)) {
+        epistemic <- apply(predictions$ensemble_predictions, 1L, stats::var)
+      }
+      aleatoric <- predictions$aleatoric_uncertainty
+      if (is.null(aleatoric) && method == "ensemble" && !is.null(predictions$individual_aleatoric)) {
+        aleatoric <- rowMeans(predictions$individual_aleatoric)
+      }
+      total <- predictions$total_uncertainty
+      if (is.null(total) && !is.null(epistemic) && !is.null(aleatoric) &&
+          length(epistemic) == length(aleatoric)) total <- epistemic + aleatoric
+      uncertainties <- list(epistemic = epistemic, aleatoric = aleatoric, total = total)[uncertainty_types]
+      if (any(vapply(uncertainties, function(x) !is.numeric(x) || length(x) != length(predictions$mean), logical(1)))) {
+        stop("UncertaintyError: one or more requested components were not estimated")
+      }
+      uncertainty_result <- list(uncertainties = uncertainties, predictions = predictions$mean,
+                                 method = method, n_predictions = length(predictions$mean))
+
       # Store results
       private$uncertainty_results[[length(private$uncertainty_results) + 1]] <- uncertainty_result
       
@@ -146,7 +163,7 @@ SpatialUncertainty <- R6::R6Class("SpatialUncertainty",
       # Calculate confidence intervals
       intervals <- switch(method,
         "normal" = private$calculate_normal_intervals(predictions, confidence_level),
-        "bootstrap" = private$calculate_bootstrap_intervals(predictions, confidence_level),
+        "bootstrap" = stop("UncertaintyError: bootstrap refitting is not implemented; provide predictive draws for quantile intervals"),
         "quantile" = private$calculate_quantile_intervals(predictions, confidence_level)
       )
       
@@ -184,12 +201,8 @@ SpatialUncertainty <- R6::R6Class("SpatialUncertainty",
         stop("UncertaintyError: field_data is required for spatial mapping")
       }
       
-      # Create uncertainty maps
-      uncertainty_maps <- private$generate_uncertainty_rasters(
-        uncertainty_results, field_data, map_types, resolution
-      )
-      
-      return(uncertainty_maps)
+      stop("UncertaintyError: spatial uncertainty raster interpolation is not implemented")
+
     },
     
     #' Visualize uncertainty estimates
@@ -532,21 +545,17 @@ SpatialUncertainty <- R6::R6Class("SpatialUncertainty",
       alpha <- 1 - confidence_level
       z_score <- qnorm(1 - alpha/2)
       
-      # Extract mean predictions and uncertainties
-      if (is.list(predictions)) {
-        mean_pred <- predictions$mean
-        if (!is.null(predictions$total_uncertainty)) {
-          std_error <- sqrt(predictions$total_uncertainty)
-        } else if (!is.null(predictions$epistemic_uncertainty)) {
-          std_error <- sqrt(predictions$epistemic_uncertainty)
-        } else {
-          std_error <- rep(0.1, length(mean_pred))
-        }
-      } else {
-        mean_pred <- predictions
-        std_error <- rep(0.1, length(predictions))
+      if (!is.list(predictions) || !is.numeric(predictions$mean)) {
+        stop("UncertaintyError: normal intervals require fitted means and estimated variances")
       }
-      
+      mean_pred <- predictions$mean
+      variance <- predictions$total_uncertainty
+      if (is.null(variance)) variance <- predictions$epistemic_uncertainty
+      if (!is.numeric(variance) || length(variance) != length(mean_pred) || any(variance < 0, na.rm = TRUE)) {
+        stop("UncertaintyError: normal intervals require a nonnegative variance per prediction")
+      }
+      std_error <- sqrt(variance)
+
       # Calculate intervals
       margin_error <- z_score * std_error
       lower_bound <- mean_pred - margin_error
@@ -610,8 +619,7 @@ SpatialUncertainty <- R6::R6Class("SpatialUncertainty",
         upper_bound <- apply(predictions$mc_samples, 1, quantile, probs = upper_quantile)
         
       } else {
-        # Fall back to normal intervals
-        return(private$calculate_normal_intervals(predictions, confidence_level))
+        stop("UncertaintyError: quantile intervals require predictive draws")
       }
       
       intervals <- list(

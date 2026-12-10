@@ -14,9 +14,7 @@ template:
 home:
   title: "MLSampling • ML-Based Spatial Sampling Optimization"
   description: >
-    An R package for optimizing soil sampling locations using Bayesian Deep Learning (BDL),
-    Random Forest (RF), Unified Deep Learning (UDL), Unified Feature Network (UFN),
-    and ensemble methods for precision agriculture.
+    Spatial sampling designs using geometric distances, raster covariates, and Random Forest ranking.
   links:
     - text: Report a bug
       href: https://github.com/ccarbajal16/MLSampling/issues
@@ -37,9 +35,7 @@ reference:
   # -----------------------------------------------------------------------
   - title: "Main Interface"
     desc: >
-      Primary entry point for the MLSampling framework. Use `create_ml_sampling_tool()`
-      to create a fully configured `MLSampling` R6 instance that integrates BDL, RF,
-      UDL, UFN, and ensemble optimization methods.
+      Primary entry point for supported spatial designs and measured comparison methods.
     contents:
       - MLSampling
       - create_ml_sampling_tool
@@ -142,20 +138,7 @@ articles:
   - title: "Getting Started"
     navbar: "Getting Started"
     contents:
-      - ml-sampling-overview
-      - ml-sampling-quickstart
-
-  - title: "Examples & Advanced Usage"
-    navbar: "Examples & Advanced"
-    contents:
-      - ml-sampling-examples
-      - advanced-ml-optimization
-
-  - title: "Performance & Troubleshooting"
-    navbar: "Performance & Help"
-    contents:
-      - performance-optimization
-      - troubleshooting
+      - spatial-design-basics
 
 footer:
   structure:

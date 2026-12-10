@@ -3,8 +3,6 @@
 
 library(testthat)
 
-# Source modules
-source("../../R/ml-ensemble-manager.R")
 # Mock classes for testing
 MockModel <- R6::R6Class("MockModel",
   public = list(

@@ -3,10 +3,6 @@
 
 library(testthat)
 
-# Source the BDL module directly for testing
-source("../../R/bayesian-deep-learning.R")
-source("../../R/spatial-uncertainty.R")
-
 # Check if quickcheck is available
 quickcheck_available <- FALSE  # Disable for now to test basic functionality
 
@@ -192,6 +188,7 @@ test_that("BDL uncertainty calculation methods work correctly", {
   # Test epistemic uncertainty calculation
   mock_predictions <- list(
     mean = c(1.0, 2.0, 3.0),
+    aleatoric_uncertainty = c(0.02, 0.06, 0.04),
     mc_samples = matrix(c(0.9, 1.1, 0.8, 1.2, 1.0, 1.0,
                           1.8, 2.2, 1.9, 2.1, 2.0, 2.0,
                           2.7, 3.3, 2.8, 3.2, 3.0, 3.0), 
@@ -236,9 +233,9 @@ test_that("BDL handles different uncertainty types correctly", {
   
   # Create sample data
   existing_samples <- data.frame(
-    x = runif(5, 0, 1),
-    y = runif(5, 0, 1),
-    soil_property = rnorm(5, 10, 2)
+    x = runif(14, 0, 1),
+    y = runif(14, 0, 1),
+    soil_property = rnorm(14, 10, 2)
   )
   existing_samples <- sf::st_as_sf(existing_samples, coords = c("x", "y"), crs = "EPSG:4326")
   
@@ -259,236 +256,55 @@ test_that("BDL handles different uncertainty types correctly", {
   expect_true(length(result$mean) == 2)
 })
 
-test_that("BDL Monte Carlo dropout implementation", {
-  
+test_that("Fitted linear models cannot request neural dropout", {
   bdl <- BayesianDeepLearning$new()
-  
-  # Create mock model and data
-  features_matrix <- matrix(rnorm(20), nrow = 4, ncol = 5)
-  colnames(features_matrix) <- paste0("X", 1:5)
-  mock_data <- list(features = features_matrix)
-  
-  # Train a dummy LM model for fallback compatibility
-  train_df <- as.data.frame(matrix(rnorm(50), nrow=10, ncol=5))
-  colnames(train_df) <- paste0("X", 1:5)
-  train_df$y <- rnorm(10)
-  mock_model <- lm(y ~ ., data = train_df)
-  
-  # Test MC dropout
-  mc_result <- bdl$mc_dropout_predict(
-    model = mock_model,
-    data = mock_data,
-    n_iterations = 10,
-    dropout_rate = 0.1
+  train <- data.frame(x = 1:12, response = 3 + 2 * (1:12) + sin(1:12))
+  linear_model <- stats::lm(response ~ x, data = train)
+  expect_error(
+    bdl$mc_dropout_predict(linear_model, list(features = matrix(1:4, ncol = 1L)), 10, 0.1),
+    "Neural Monte Carlo dropout is not implemented", class = "BDLError"
   )
-  
-  expect_true(is.matrix(mc_result))
-  expect_equal(nrow(mc_result), 4)  # Number of predictions
-  expect_equal(ncol(mc_result), 10)  # Number of iterations
 })
 
-test_that("BDL variational inference implementation", {
-  
+test_that("The released BDL compatibility API cannot return a synthetic variational posterior", {
   bdl <- BayesianDeepLearning$new()
-  
-  # Create mock training data
-  mock_data <- list(
-    features = matrix(rnorm(50), nrow = 10, ncol = 5),
-    targets = rnorm(10),
-    n_features = 5
+  input <- list(features = matrix(seq_len(50), nrow = 10), targets = sin(seq_len(10)), n_features = 5)
+  expect_error(
+    bdl$variational_inference(input, prior_params = list(mean = 0, std = 1), n_samples = 100),
+    "Variational inference is not implemented", class = "BDLError"
   )
-  
-  # Test variational inference
-  vi_result <- bdl$variational_inference(
-    data = mock_data,
-    prior_params = list(mean = 0, std = 1),
-    n_samples = 100
-  )
-  
-  expect_true(is.list(vi_result))
-  expect_true(!is.null(vi_result$variational_mean))
-  expect_true(!is.null(vi_result$variational_std))
-  expect_true(!is.null(vi_result$parameter_samples))
-  expect_true(vi_result$convergence)
 })
 
 # Property Test 3: Monte Carlo Dropout Implementation
 # **Validates: Requirements 2.2**
 
-test_that("Property 3: Monte Carlo Dropout Implementation - Multiple forward passes with different dropout masks should produce distribution of predictions", {
-  
-  if (quickcheck_available) {
-    
-    # Property-based test using quickcheck
-    property_result <- quickcheck(
-      function(n_features = sample(3:10, 1),
-               n_samples = sample(5:15, 1),
-               n_iterations = sample(10:50, 1),
-               dropout_rate = runif(1, 0.05, 0.3)) {
-        
-        tryCatch({
-          # Initialize BDL module
-          bdl <- BayesianDeepLearning$new()
-          
-          # Create mock model and data
-          features_matrix <- matrix(rnorm(n_samples * n_features), nrow = n_samples, ncol = n_features)
-          colnames(features_matrix) <- paste0("X", 1:n_features)
-          mock_data <- list(features = features_matrix)
-          
-          # Train dummy LM model
-          train_df <- as.data.frame(matrix(rnorm(n_samples * n_features), nrow=n_samples, ncol=n_features))
-          colnames(train_df) <- paste0("X", 1:n_features)
-          train_df$y <- rnorm(n_samples)
-          mock_model <- lm(y ~ ., data = train_df)
-          
-          # Perform MC dropout
-          mc_result <- bdl$mc_dropout_predict(
-            model = mock_model,
-            data = mock_data,
-            n_iterations = n_iterations,
-            dropout_rate = dropout_rate
-          )
-          
-          # Property: MC dropout should produce matrix with correct dimensions
-          correct_dimensions <- is.matrix(mc_result) && 
-                               nrow(mc_result) == n_samples && 
-                               ncol(mc_result) == n_iterations
-          
-          # Property: Different iterations should produce different results (with high probability)
-          if (n_iterations > 1) {
-            # Check that not all columns are identical (variance across iterations > 0)
-            has_variation <- any(apply(mc_result, 1, var) > 1e-10)
-          } else {
-            has_variation <- TRUE  # Skip variation check for single iteration
-          }
-          
-          # Property: Results should be finite numbers
-          all_finite <- all(is.finite(mc_result))
-          
-          return(correct_dimensions && has_variation && all_finite)
-          
-        }, error = function(e) {
-          # Skip on errors
-          return(TRUE)
-        })
-      },
-      tests = 10,
-      tag = "Feature: ml-sampling-enhancement, Property 3: Monte Carlo Dropout Implementation"
-    )
-    
-    expect_true(property_result$result, 
-                info = paste("Property test failed. Details:", 
-                           if (!is.null(property_result$failure_case)) 
-                             paste("Failure case:", deparse(property_result$failure_case)) 
-                           else "No failure case details"))
-    
-  } else {
-    
-    # Manual property test when quickcheck is not available
-    test_cases <- 5
-    
-    for (i in 1:test_cases) {
-      
-      # Generate test parameters
-      n_features <- sample(3:8, 1)
-      n_samples <- sample(5:10, 1)
-      n_iterations <- sample(10:20, 1)
-      dropout_rate <- runif(1, 0.05, 0.3)
-      
-      tryCatch({
-        # Initialize BDL module
-        bdl <- BayesianDeepLearning$new()
-        
-        # Create mock model and data
-        features_matrix <- matrix(rnorm(n_samples * n_features), nrow = n_samples, ncol = n_features)
-        colnames(features_matrix) <- paste0("X", 1:n_features)
-        mock_data <- list(features = features_matrix)
-        
-        # Train dummy LM model
-        train_df <- as.data.frame(matrix(rnorm(n_samples * n_features), nrow=n_samples, ncol=n_features))
-        colnames(train_df) <- paste0("X", 1:n_features)
-        train_df$y <- rnorm(n_samples)
-        mock_model <- lm(y ~ ., data = train_df)
-        
-        # Perform MC dropout
-        mc_result <- bdl$mc_dropout_predict(
-          model = mock_model,
-          data = mock_data,
-          n_iterations = n_iterations,
-          dropout_rate = dropout_rate
-        )
-        
-        # Property: MC dropout should produce matrix with correct dimensions
-        expect_true(is.matrix(mc_result),
-                   info = paste("Test case", i, ": MC dropout result is not a matrix"))
-        expect_equal(nrow(mc_result), n_samples,
-                    info = paste("Test case", i, ": Incorrect number of rows in MC result"))
-        expect_equal(ncol(mc_result), n_iterations,
-                    info = paste("Test case", i, ": Incorrect number of iterations in MC result"))
-        
-        # Property: Different iterations should produce different results
-        if (n_iterations > 1) {
-          row_variances <- apply(mc_result, 1, var)
-          has_variation <- any(row_variances > 1e-10)
-          expect_true(has_variation,
-                     info = paste("Test case", i, ": MC dropout shows no variation across iterations"))
-        }
-        
-        # Property: Results should be finite numbers
-        expect_true(all(is.finite(mc_result)),
-                   info = paste("Test case", i, ": MC dropout produced non-finite values"))
-        
-      }, error = function(e) {
-        # Skip on errors but log them
-        message("Test case ", i, " skipped due to error: ", e$message)
-      })
-    }
+test_that("Property 3: Predictive draws follow the fitted linear mean and uncertainty", {
+  set.seed(314)
+  for (i in seq_len(5)) {
+    locations <- data.frame(x = runif(24), y = runif(24))
+    locations$target <- 2 * locations$x - locations$y + rnorm(nrow(locations), sd = 0.2)
+    model <- BayesianDeepLearning$new()
+    model$fit_model(list(covariates = NULL), locations)
+    prediction <- model$predict_with_uncertainty(locations[1:4, ], n_samples = 200, return_samples = TRUE)
+    expect_equal(dim(prediction$mc_samples), c(4L, 200L))
+    expect_true(all(is.finite(prediction$mc_samples)))
+    expect_true(all(abs(rowMeans(prediction$mc_samples) - prediction$mean) <
+                    0.5 * sqrt(prediction$epistemic_uncertainty)))
   }
 })
 
 # Additional unit tests for Monte Carlo dropout functionality
 
-test_that("MC dropout handles edge cases correctly", {
-  
+test_that("Dropout requests are rejected consistently across rates and sample counts", {
   bdl <- BayesianDeepLearning$new()
-  
-  # Test with single iteration
-  # Create a real LM model for fallback compatibility
-  features_matrix <- matrix(rnorm(12), nrow = 3, ncol = 4)
-  colnames(features_matrix) <- paste0("X", 1:4)
-  mock_data <- list(features = features_matrix)
-  
-  # Train a dummy LM model
-  train_df <- as.data.frame(matrix(rnorm(40), nrow=10, ncol=4))
-  colnames(train_df) <- paste0("X", 1:4)
-  train_df$y <- rnorm(10)
-  mock_model <- lm(y ~ ., data = train_df)
-  
-  mc_result_single <- bdl$mc_dropout_predict(
-    model = mock_model,
-    data = mock_data,
-    n_iterations = 1,
-    dropout_rate = 0.1
-  )
-  
-  expect_true(is.matrix(mc_result_single))
-  expect_equal(ncol(mc_result_single), 1)
-  expect_equal(nrow(mc_result_single), 3)
-  
-  # Test with different dropout rates
-  dropout_rates <- c(0.0, 0.1, 0.5, 0.9)
-  
-  for (rate in dropout_rates) {
-    mc_result <- bdl$mc_dropout_predict(
-      model = mock_model,
-      data = mock_data,
-      n_iterations = 5,
-      dropout_rate = rate
-    )
-    
-    expect_true(is.matrix(mc_result))
-    expect_equal(dim(mc_result), c(3, 5))
-    expect_true(all(is.finite(mc_result)))
+  d <- data.frame(x = 1:10, y = (1:10)^2)
+  model <- stats::lm(y ~ x, data = d)
+  for (rate in c(0, 0.1, 0.5, 0.9)) {
+    for (iterations in c(1L, 5L, 50L)) {
+      expect_error(bdl$mc_dropout_predict(model, list(features = matrix(1:3, ncol = 1L)),
+                                          n_iterations = iterations, dropout_rate = rate),
+                   "Neural Monte Carlo dropout is not implemented", class = "BDLError")
+    }
   }
 })
 
@@ -511,210 +327,34 @@ test_that("MC dropout error handling", {
 # Property Test 4: Variational Inference Support
 # **Validates: Requirements 2.4**
 
-test_that("Property 4: Variational Inference Support - BDL should support variational inference for parameter uncertainty", {
-  
-  if (quickcheck_available) {
-    
-    # Property-based test using quickcheck
-    property_result <- quickcheck(
-      function(n_features = sample(2:8, 1),
-               n_samples = sample(10:50, 1),
-               vi_samples = sample(100:500, 1),
-               prior_mean = runif(1, -1, 1),
-               prior_std = runif(1, 0.5, 2)) {
-        
-        tryCatch({
-          # Initialize BDL module
-          bdl <- BayesianDeepLearning$new()
-          
-          # Create mock training data
-          mock_data <- list(
-            features = matrix(rnorm(n_samples * n_features), nrow = n_samples, ncol = n_features),
-            targets = rnorm(n_samples),
-            n_features = n_features
-          )
-          
-          # Set prior parameters
-          prior_params <- list(
-            mean = prior_mean,
-            std = prior_std,
-            distribution = "normal"
-          )
-          
-          # Perform variational inference
-          vi_result <- bdl$variational_inference(
-            data = mock_data,
-            prior_params = prior_params,
-            n_samples = vi_samples
-          )
-          
-          # Property: VI should return required components
-          has_variational_params <- !is.null(vi_result$variational_mean) && 
-                                   !is.null(vi_result$variational_std)
-          
-          # Property: Parameter samples should have correct dimensions
-          correct_param_dimensions <- !is.null(vi_result$parameter_samples) &&
-                                     is.matrix(vi_result$parameter_samples) &&
-                                     ncol(vi_result$parameter_samples) == vi_samples
-          
-          # Property: Variational parameters should be finite
-          params_finite <- all(is.finite(vi_result$variational_mean)) &&
-                          all(is.finite(vi_result$variational_std)) &&
-                          all(vi_result$variational_std > 0)  # Standard deviations must be positive
-          
-          # Property: Should indicate convergence
-          has_convergence <- !is.null(vi_result$convergence) && is.logical(vi_result$convergence)
-          
-          return(has_variational_params && correct_param_dimensions && params_finite && has_convergence)
-          
-        }, error = function(e) {
-          # Skip on errors
-          return(TRUE)
-        })
-      },
-      tests = 10,
-      tag = "Feature: ml-sampling-enhancement, Property 4: Variational Inference Support"
-    )
-    
-    expect_true(property_result$result, 
-                info = paste("Property test failed. Details:", 
-                           if (!is.null(property_result$failure_case)) 
-                             paste("Failure case:", deparse(property_result$failure_case)) 
-                           else "No failure case details"))
-    
-  } else {
-    
-    # Manual property test when quickcheck is not available
-    test_cases <- 5
-    
-    for (i in 1:test_cases) {
-      
-      # Generate test parameters
-      n_features <- sample(2:6, 1)
-      n_samples <- sample(10:30, 1)
-      vi_samples <- sample(100:200, 1)
-      prior_mean <- runif(1, -1, 1)
-      prior_std <- runif(1, 0.5, 2)
-      
-      tryCatch({
-        # Initialize BDL module
-        bdl <- BayesianDeepLearning$new()
-        
-        # Create mock training data
-        mock_data <- list(
-          features = matrix(rnorm(n_samples * n_features), nrow = n_samples, ncol = n_features),
-          targets = rnorm(n_samples),
-          n_features = n_features
-        )
-        
-        # Set prior parameters
-        prior_params <- list(
-          mean = prior_mean,
-          std = prior_std,
-          distribution = "normal"
-        )
-        
-        # Perform variational inference
-        vi_result <- bdl$variational_inference(
-          data = mock_data,
-          prior_params = prior_params,
-          n_samples = vi_samples
-        )
-        
-        # Property: VI should return required components
-        expect_true(!is.null(vi_result$variational_mean),
-                   info = paste("Test case", i, ": VI result missing variational_mean"))
-        expect_true(!is.null(vi_result$variational_std),
-                   info = paste("Test case", i, ": VI result missing variational_std"))
-        
-        # Property: Parameter samples should have correct dimensions
-        expect_true(!is.null(vi_result$parameter_samples),
-                   info = paste("Test case", i, ": VI result missing parameter_samples"))
-        expect_true(is.matrix(vi_result$parameter_samples),
-                   info = paste("Test case", i, ": parameter_samples is not a matrix"))
-        expect_equal(ncol(vi_result$parameter_samples), vi_samples,
-                    info = paste("Test case", i, ": Incorrect number of VI samples"))
-        
-        # Property: Variational parameters should be finite and valid
-        expect_true(all(is.finite(vi_result$variational_mean)),
-                   info = paste("Test case", i, ": Non-finite variational means"))
-        expect_true(all(is.finite(vi_result$variational_std)),
-                   info = paste("Test case", i, ": Non-finite variational standard deviations"))
-        expect_true(all(vi_result$variational_std > 0),
-                   info = paste("Test case", i, ": Non-positive variational standard deviations"))
-        
-        # Property: Should indicate convergence
-        expect_true(!is.null(vi_result$convergence),
-                   info = paste("Test case", i, ": VI result missing convergence indicator"))
-        expect_true(is.logical(vi_result$convergence),
-                   info = paste("Test case", i, ": Convergence indicator is not logical"))
-        
-      }, error = function(e) {
-        # Skip on errors but log them
-        message("Test case ", i, " skipped due to error: ", e$message)
-      })
-    }
+test_that("Property 4: Changing the candidate data does not enable unimplemented variational inference", {
+  set.seed(84)
+  model <- BayesianDeepLearning$new()
+  for (predictors in seq_len(5)) {
+    input <- list(features = matrix(rnorm(20L * predictors), ncol = predictors),
+                  targets = rnorm(20L), n_features = predictors)
+    expect_error(model$variational_inference(input, n_samples = 20L * predictors),
+                 "Variational inference is not implemented", class = "BDLError")
   }
 })
 
 # Additional unit tests for variational inference functionality
 
-test_that("Variational inference handles different prior specifications", {
-  
+test_that("Prior specifications cannot enable an unavailable inference method", {
   bdl <- BayesianDeepLearning$new()
-  
-  # Create test data
-  mock_data <- list(
-    features = matrix(rnorm(40), nrow = 8, ncol = 5),
-    targets = rnorm(8),
-    n_features = 5
-  )
-  
-  # Test with different prior parameters
-  prior_configs <- list(
-    list(mean = 0, std = 1, distribution = "normal"),
-    list(mean = 0.5, std = 0.5, distribution = "normal"),
-    list(mean = -0.2, std = 2.0, distribution = "normal")
-  )
-  
-  for (j in seq_along(prior_configs)) {
-    vi_result <- bdl$variational_inference(
-      data = mock_data,
-      prior_params = prior_configs[[j]],
-      n_samples = 50
-    )
-    
-    expect_true(is.list(vi_result))
-    expect_true(!is.null(vi_result$variational_mean))
-    expect_true(!is.null(vi_result$variational_std))
-    expect_true(!is.null(vi_result$parameter_samples))
-    expect_true(vi_result$convergence)
+  input <- list(features = matrix(seq_len(40), nrow = 8), targets = sin(seq_len(8)), n_features = 5)
+  priors <- list(list(mean = 0, std = 1), list(mean = 0.5, std = 0.5), list(mean = -0.2, std = 2))
+  for (prior in priors) {
+    expect_error(bdl$variational_inference(input, prior_params = prior),
+                 "Variational inference is not implemented", class = "BDLError")
   }
 })
 
-test_that("Variational inference with default parameters", {
-  
+test_that("Default parameters also reject unavailable variational inference", {
   bdl <- BayesianDeepLearning$new()
-  
-  # Create test data
-  mock_data <- list(
-    features = matrix(rnorm(30), nrow = 6, ncol = 5),
-    targets = rnorm(6),
-    n_features = 5
-  )
-  
-  # Test with default prior parameters (empty list)
-  vi_result <- bdl$variational_inference(
-    data = mock_data,
-    prior_params = list(),  # Should use defaults
-    n_samples = 100
-  )
-  
-  expect_true(is.list(vi_result))
-  expect_true(!is.null(vi_result$variational_mean))
-  expect_true(!is.null(vi_result$variational_std))
-  expect_true(!is.null(vi_result$parameter_samples))
-  expect_equal(ncol(vi_result$parameter_samples), 100)
+  input <- list(features = matrix(1:30, nrow = 6), targets = sin(1:6), n_features = 5)
+  expect_error(bdl$variational_inference(input, prior_params = list(), n_samples = 100),
+               "Variational inference is not implemented", class = "BDLError")
 })
 
 test_that("Variational inference error handling", {
@@ -728,11 +368,8 @@ test_that("Variational inference error handling", {
   )
   
   # Test with invalid data structure
-  expect_no_error({
-    # Should handle missing n_features gracefully
-    vi_result <- bdl$variational_inference(
-      data = list(features = matrix(1:12, 3, 4), targets = 1:3),
-      n_samples = 10
-    )
-  })
+  expect_error(
+    bdl$variational_inference(data = list(features = matrix(1:4, 2, 2))),
+    "Variational inference is not implemented", class = "BDLError"
+  )
 })

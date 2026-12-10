@@ -14,6 +14,8 @@ validate_optimization_result(
 \item{optimization_result}{Optimization result object}
 
 \item{strict_validation}{Logical for strict validation}
+
+\item{skip_ml}{If true, validate only the legacy result structure.}
 }
 \value{
 Validation results

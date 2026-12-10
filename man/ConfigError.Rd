@@ -6,6 +6,11 @@
 \usage{
 ConfigError(message, ...)
 }
+\arguments{
+\item{message}{Error message}
+
+\item{...}{Optional call and additional named fields stored on the condition.}
+}
 \description{
 Configuration Error
 }

@@ -12,6 +12,8 @@ create_error(message, class, call = sys.call(-1), ...)
 \item{class}{Error class name}
 
 \item{call}{Call expression}
+
+\item{...}{Additional named fields stored on the condition.}
 }
 \value{
 error condition object

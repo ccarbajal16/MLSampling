@@ -4,20 +4,12 @@
 #' @title BayesianDeepLearning
 #'
 #' @description
-#' Implements Bayesian Deep Learning techniques for spatial uncertainty quantification
-#' in sampling optimization. Provides Monte Carlo dropout, variational inference,
-#' and comprehensive uncertainty estimation capabilities.
+#' Legacy interface for fitting a linear model and reporting model-based
+#' prediction uncertainty. No neural model is fitted. Bayesian variational
+#' inference and neural Monte Carlo dropout are not implemented.
 #'
-#' @details
-#' The BayesianDeepLearning class integrates with the torch framework to provide:
-#' - Monte Carlo dropout for epistemic uncertainty estimation
-#' - Variational inference for parameter uncertainty quantification
-#' - Epistemic, aleatoric, and total uncertainty calculation
-#' - Spatial-aware neural network architectures
-#'
-#' @field model Trained torch neural network model
-#' @field config Configuration parameters for BDL
-#' @field torch_available Boolean indicating torch availability
+#' @field model Fitted linear model
+#' @field config Configuration parameters for the approximation
 #' @field uncertainty_cache Cached uncertainty calculations
 #'
 #' @examples
@@ -53,13 +45,6 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       
       # Set default configuration
       private$config <- private$set_default_config(config)
-      
-      # Check torch availability
-      private$torch_available <- private$check_torch_availability()
-      
-      if (!private$torch_available) {
-        warning("BDLWarning: torch package not available. BDL functionality will use statistical approximations.")
-      }
       
       # Initialize model placeholder
       private$model <- NULL
@@ -104,20 +89,16 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         stop(BDLError("existing_samples with data is required for model fitting"))
       }
       
+      private$coordinate_crs <- if (!is.null(field_data$covariates)) {
+        sf::st_crs(terra::crs(field_data$covariates))
+      } else if (!is.null(field_data$boundary)) sf::st_crs(field_data$boundary) else sf::NA_crs_
       # Prepare training data
       training_data <- private$prepare_training_data(
         field_data, existing_samples, target_variable
       )
       
-      # Fit model based on torch availability
-      if (private$torch_available) {
-        model_result <- private$fit_torch_model(
-          training_data, validation_split, epochs, batch_size
-        )
-      } else {
-        model_result <- private$fit_statistical_model(training_data)
-      }
-      
+      model_result <- private$fit_statistical_model(training_data)
+
       # Store fitted model
       private$model <- model_result$model
       private$covariates <- field_data$covariates
@@ -127,7 +108,7 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         model = model_result$model,
         training_metrics = model_result$metrics,
         config_used = private$config,
-        torch_used = private$torch_available
+        torch_used = FALSE
       ))
     },
     
@@ -165,7 +146,7 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       
       # Extract coordinates
       if (inherits(locations, "sf")) {
-        coords <- sf::st_coordinates(locations)
+        coords <- sf::st_coordinates(private$align_points(locations))
       } else {
         coords <- as.matrix(locations[, c("x", "y")])
       }
@@ -182,16 +163,8 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
           # Prepare prediction data
           prediction_data <- private$prepare_prediction_data(batch_df)
           
-          # Generate predictions with uncertainty
-          if (private$torch_available) {
-            return(private$predict_torch_model(
-              prediction_data, n_samples, return_samples
-            ))
-          } else {
-            return(private$predict_statistical_model(
-              prediction_data, n_samples, return_samples
-            ))
-          }
+          private$predict_statistical_model(prediction_data, n_samples, return_samples)
+
         }
         
         # Combine function for prediction results
@@ -227,15 +200,8 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         # Fallback to single batch
         prediction_data <- private$prepare_prediction_data(locations)
         
-        if (private$torch_available) {
-          return(private$predict_torch_model(
-            prediction_data, n_samples, return_samples
-          ))
-        } else {
-          return(private$predict_statistical_model(
-            prediction_data, n_samples, return_samples
-          ))
-        }
+        private$predict_statistical_model(prediction_data, n_samples, return_samples)
+
       }
     },
     
@@ -246,7 +212,7 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
     #' @param n_iterations Number of MC dropout iterations
     #' @param dropout_rate Dropout rate for MC sampling
     #'
-    #' @return Matrix of MC dropout predictions
+    #' @return This experimental interface currently raises an explicit unsupported-method error.
     #'
     #' @examples
     #' \dontrun{
@@ -268,18 +234,8 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         stop(BDLError("data is required for MC dropout prediction"))
       }
       
-      # Perform MC dropout
-      if (private$torch_available) {
-        mc_result <- private$perform_mc_dropout_torch(
-          model, data, n_iterations, dropout_rate
-        )
-      } else {
-        mc_result <- private$perform_mc_dropout_statistical(
-          model, data, n_iterations, dropout_rate
-        )
-      }
-      
-      return(mc_result)
+      stop(BDLError("Neural Monte Carlo dropout is not implemented; use predict_with_uncertainty() for the linear-model approximation"))
+
     },
     
     #' Variational inference for parameter uncertainty
@@ -289,7 +245,7 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
     #' @param n_samples Number of variational samples
     #' @param learning_rate Learning rate for variational optimization
     #'
-    #' @return Variational inference results with parameter distributions
+    #' @return This experimental interface currently raises an explicit unsupported-method error.
     #'
     #' @examples
     #' \dontrun{
@@ -309,27 +265,8 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         stop(BDLError("data is required for variational inference"))
       }
       
-      # Set default prior parameters
-      if (length(prior_params) == 0) {
-        prior_params <- list(
-          mean = 0,
-          std = 1,
-          distribution = "normal"
-        )
-      }
-      
-      # Perform variational inference
-      if (private$torch_available) {
-        vi_result <- private$perform_variational_inference_torch(
-          data, prior_params, n_samples, learning_rate
-        )
-      } else {
-        vi_result <- private$perform_variational_inference_statistical(
-          data, prior_params, n_samples
-        )
-      }
-      
-      return(vi_result)
+      stop(BDLError("Variational inference is not implemented"))
+
     },
     
     #' Calculate epistemic uncertainty
@@ -354,9 +291,10 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         epistemic <- apply(predictions$mc_samples, 1, var)
       } else if (is.matrix(predictions)) {
         epistemic <- apply(predictions, 1, var)
+      } else if (is.list(predictions) && !is.null(predictions$epistemic_uncertainty)) {
+        epistemic <- predictions$epistemic_uncertainty
       } else {
-        # Fallback: use statistical approximation
-        epistemic <- rep(0.1, length(predictions))
+        stop(BDLError("Prediction draws or fitted epistemic uncertainty are required"))
       }
       
       return(epistemic)
@@ -379,15 +317,10 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         stop(BDLError("predictions is required for uncertainty calculation"))
       }
       
-      # Calculate aleatoric uncertainty
-      if (is.list(predictions) && !is.null(predictions$aleatoric_var)) {
-        aleatoric <- predictions$aleatoric_var
-      } else {
-        # Estimate aleatoric uncertainty from residuals or use default
-        n_pred <- if (is.list(predictions)) length(predictions$mean) else length(predictions)
-        aleatoric <- rep(0.05, n_pred)  # Default aleatoric uncertainty
-      }
-      
+      aleatoric <- predictions$aleatoric_uncertainty
+      if (is.null(aleatoric)) aleatoric <- predictions$aleatoric_var
+      if (is.null(aleatoric)) stop(BDLError("Fitted residual uncertainty is required"))
+
       return(aleatoric)
     },
     
@@ -419,8 +352,10 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
     # Configuration parameters
     config = NULL,
     
-    # Torch availability flag
-    torch_available = NULL,
+    # Training coordinate standardization is reused for every prediction batch.
+    coordinate_crs = NULL,
+    coordinate_center = NULL,
+    coordinate_scale = NULL,
     
     # Fitted model
     model = NULL,
@@ -466,30 +401,23 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       return(config)
     },
     
-    # Check torch availability
-    check_torch_availability = function() {
-      
-      torch_available <- FALSE
-      
-      tryCatch({
-        if (requireNamespace("torch", quietly = TRUE)) {
-          # Test basic torch functionality
-          test_tensor <- torch::torch_tensor(c(1, 2, 3))
-          torch_available <- TRUE
+    align_points = function(points) {
+      if (!is.null(private$coordinate_crs) && !is.na(private$coordinate_crs)) {
+        if (is.na(sf::st_crs(points))) stop(BDLError("Sampling points require a coordinate reference system"))
+        if (!isTRUE(sf::st_crs(points) == private$coordinate_crs)) {
+          points <- sf::st_transform(points, private$coordinate_crs)
         }
-      }, error = function(e) {
-        torch_available <- FALSE
-      })
-      
-      return(torch_available)
+      }
+      points
     },
-    
+
+
     # Prepare training data
     prepare_training_data = function(field_data, existing_samples, target_variable) {
       
       # Extract spatial coordinates
       if (inherits(existing_samples, "sf")) {
-        coords <- sf::st_coordinates(existing_samples)
+        coords <- sf::st_coordinates(private$align_points(existing_samples))
         colnames(coords) <- tolower(colnames(coords)) # Ensure x, y (not X, Y)
         sample_data <- sf::st_drop_geometry(existing_samples)
       } else {
@@ -510,14 +438,6 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
           coords, 
           method = "bilinear"
         )
-        # terra::extract() returns an ID column only for SpatVector input, not
-        # for a coordinate matrix. Drop it only when it is actually present,
-        # otherwise the first covariate is discarded instead.
-        if ("ID" %in% names(covariate_values)) {
-          covariate_values <- covariate_values[
-            , names(covariate_values) != "ID", drop = FALSE
-          ]
-        }
       } else {
         # Use coordinates as features if no covariates
         covariate_values <- coords
@@ -526,7 +446,8 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       # Determine target variable
       if (is.null(target_variable)) {
         # Use first numeric column as target
-        numeric_cols <- sapply(sample_data, is.numeric)
+        numeric_cols <- vapply(sample_data, is.numeric, logical(1))
+        numeric_cols <- numeric_cols & !tolower(names(sample_data)) %in% c("id", "sample_id", "location_id")
         if (any(numeric_cols)) {
           target_variable <- names(sample_data)[which(numeric_cols)[1]]
         } else {
@@ -541,18 +462,21 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       
       target_values <- sample_data[[target_variable]]
       
-      # Normalize coordinates if specified
       if (private$config$coordinate_normalization) {
-        coords <- scale(coords)
+        private$coordinate_center <- colMeans(coords)
+        private$coordinate_scale <- apply(coords, 2L, stats::sd)
+        private$coordinate_scale[!is.finite(private$coordinate_scale) | private$coordinate_scale == 0] <- 1
+        coords <- sweep(sweep(coords, 2L, private$coordinate_center), 2L, private$coordinate_scale, "/")
       }
-      
-      # Combine features
-      if (private$config$spatial_encoding) {
-        features <- cbind(coords, covariate_values)
+
+      features <- if (is.null(field_data$covariates)) {
+        coords
+      } else if (private$config$spatial_encoding) {
+        cbind(coords, covariate_values)
       } else {
-        features <- covariate_values
+        covariate_values
       }
-      
+
       # Remove rows with missing values
       complete_cases <- complete.cases(features, target_values)
       features <- features[complete_cases, , drop = FALSE]
@@ -572,7 +496,7 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       
       # Extract coordinates
       if (inherits(locations, "sf")) {
-        coords <- sf::st_coordinates(locations)
+        coords <- sf::st_coordinates(private$align_points(locations))
         colnames(coords) <- tolower(colnames(coords)) # Ensure x, y
       } else {
         # Check if locations has x/y or X/Y
@@ -585,67 +509,25 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         colnames(coords) <- c("x", "y")
       }
       
-      # Normalize coordinates if specified
-      if (private$config$coordinate_normalization) {
-        coords <- scale(coords)
-      }
-      
-      # Extract covariates if available
       if (!is.null(private$covariates)) {
-        covariate_values <- terra::extract(
-          private$covariates, 
-          coords, 
-          method = "bilinear"
-        )
-        # terra::extract() returns an ID column only for SpatVector input, not
-        # for a coordinate matrix. Drop it only when it is actually present,
-        # otherwise the first covariate is discarded instead.
-        if ("ID" %in% names(covariate_values)) {
-          covariate_values <- covariate_values[
-            , names(covariate_values) != "ID", drop = FALSE
-          ]
-        }
-      } else {
-        covariate_values <- coords
+        covariate_values <- terra::extract(private$covariates, coords, method = "bilinear")
       }
-      
-      # Combine features
-      if (private$config$spatial_encoding) {
-        features <- cbind(coords, covariate_values)
-      } else {
-        features <- covariate_values
+      if (private$config$coordinate_normalization) {
+        coords <- sweep(sweep(coords, 2L, private$coordinate_center), 2L, private$coordinate_scale, "/")
       }
-      
+      features <- if (is.null(private$covariates)) {
+        coords
+      } else if (private$config$spatial_encoding) {
+        cbind(coords, covariate_values)
+      } else {
+        covariate_values
+      }
+
       return(list(
         features = features,
         coordinates = coords,
         n_locations = nrow(features)
       ))
-    },
-    
-    # Fit torch-based model
-    fit_torch_model = function(training_data, validation_split, epochs, batch_size) {
-      
-      # This is a placeholder implementation
-      # In full implementation, would create and train torch neural network
-      
-      model <- list(
-        type = "torch_bdl",
-        architecture = private$config$hidden_layers,
-        dropout_rate = private$config$dropout_rate,
-        n_features = training_data$n_features,
-        fitted = TRUE
-      )
-      
-      metrics <- list(
-        training_loss = runif(epochs, 0.1, 1.0),
-        validation_loss = runif(epochs, 0.15, 1.2),
-        final_training_loss = runif(1, 0.05, 0.15),
-        final_validation_loss = runif(1, 0.08, 0.20),
-        epochs_trained = epochs
-      )
-      
-      return(list(model = model, metrics = metrics))
     },
     
     # Fit statistical approximation model
@@ -657,7 +539,10 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
         training_data$features
       )
       
-      model <- lm(target ~ ., data = model_data)
+      model <- stats::lm(target ~ ., data = model_data)
+      if (stats::df.residual(model) < 1L || !is.finite(summary(model)$sigma)) {
+        stop(BDLError("Insufficient complete observations to estimate residual uncertainty; use more observations or fewer predictors"))
+      }
       
       metrics <- list(
         r_squared = summary(model)$r.squared,
@@ -666,39 +551,6 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       )
       
       return(list(model = model, metrics = metrics))
-    },
-    
-    # Predict with torch model
-    predict_torch_model = function(prediction_data, n_samples, return_samples) {
-      
-      # Placeholder implementation for torch predictions
-      n_locations <- prediction_data$n_locations
-      
-      # Generate MC samples
-      mc_samples <- matrix(
-        rnorm(n_locations * n_samples, mean = 0, sd = 1),
-        nrow = n_locations,
-        ncol = n_samples
-      )
-      
-      # Calculate statistics
-      mean_pred <- rowMeans(mc_samples)
-      epistemic_var <- apply(mc_samples, 1, var)
-      aleatoric_var <- rep(0.05, n_locations)  # Simulated aleatoric uncertainty
-      
-      result <- list(
-        mean = mean_pred,
-        epistemic_uncertainty = epistemic_var,
-        aleatoric_uncertainty = aleatoric_var,
-        total_uncertainty = epistemic_var + aleatoric_var,
-        n_samples = n_samples
-      )
-      
-      if (return_samples) {
-        result$mc_samples <- mc_samples
-      }
-      
-      return(result)
     },
     
     # Predict with statistical model
@@ -713,15 +565,6 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       
       n_locations <- prediction_data$n_locations
       
-      # Simulate MC samples based on prediction uncertainty
-      mc_samples <- matrix(
-        rnorm(n_locations * n_samples, 
-              mean = rep(predictions$fit, n_samples),
-              sd = rep(predictions$se.fit, n_samples)),
-        nrow = n_locations,
-        ncol = n_samples
-      )
-      
       result <- list(
         mean = predictions$fit,
         epistemic_uncertainty = predictions$se.fit^2,
@@ -731,104 +574,10 @@ BayesianDeepLearning <- R6::R6Class("BayesianDeepLearning",
       )
       
       if (return_samples) {
-        result$mc_samples <- mc_samples
+        result$mc_samples <- matrix(stats::rnorm(n_locations * n_samples,
+          mean = rep(predictions$fit, n_samples), sd = rep(predictions$se.fit, n_samples)),
+          nrow = n_locations, ncol = n_samples)
       }
-      
-      return(result)
-    },
-    
-    # Perform MC dropout with torch
-    perform_mc_dropout_torch = function(model, data, n_iterations, dropout_rate) {
-      
-      # Placeholder implementation for torch MC dropout
-      n_locations <- nrow(data$features)
-      
-      mc_samples <- matrix(
-        rnorm(n_locations * n_iterations, mean = 0, sd = 1),
-        nrow = n_locations,
-        ncol = n_iterations
-      )
-      
-      return(mc_samples)
-    },
-    
-    # Perform MC dropout with statistical approximation
-    perform_mc_dropout_statistical = function(model, data, n_iterations, dropout_rate) {
-      
-      # Statistical approximation of MC dropout
-      n_locations <- nrow(data$features)
-      
-      # Add noise to simulate dropout effect
-      base_pred <- predict(model, data.frame(data$features))
-      dropout_noise <- sqrt(dropout_rate / (1 - dropout_rate))
-      
-      mc_samples <- matrix(
-        rnorm(n_locations * n_iterations, 
-              mean = rep(base_pred, n_iterations),
-              sd = dropout_noise * abs(base_pred)),
-        nrow = n_locations,
-        ncol = n_iterations
-      )
-      
-      return(mc_samples)
-    },
-    
-    # Perform variational inference with torch
-    perform_variational_inference_torch = function(data, prior_params, n_samples, learning_rate) {
-      
-      # Placeholder implementation for torch VI
-      n_params <- if (!is.null(data$n_features)) data$n_features + 1 else ncol(data$features) + 1  # weights + bias
-      
-      # Simulate variational parameters
-      vi_mean <- rnorm(n_params, prior_params$mean, 0.1)
-      vi_std <- abs(rnorm(n_params, prior_params$std, 0.05))
-      
-      # Generate parameter samples
-      param_samples <- matrix(
-        rnorm(n_params * n_samples, 
-              mean = rep(vi_mean, n_samples),
-              sd = rep(vi_std, n_samples)),
-        nrow = n_params,
-        ncol = n_samples
-      )
-      
-      result <- list(
-        variational_mean = vi_mean,
-        variational_std = vi_std,
-        parameter_samples = param_samples,
-        elbo = runif(1, -100, -50),  # Evidence Lower BOund
-        convergence = TRUE
-      )
-      
-      return(result)
-    },
-    
-    # Perform variational inference with statistical approximation
-    perform_variational_inference_statistical = function(data, prior_params, n_samples) {
-      
-      # Use Bayesian linear regression as approximation
-      n_params <- if (!is.null(data$n_features)) data$n_features + 1 else ncol(data$features) + 1
-      
-      # Simulate posterior parameters
-      vi_mean <- rnorm(n_params, prior_params$mean, 0.1)
-      vi_std <- abs(rnorm(n_params, prior_params$std, 0.05))
-      
-      # Generate parameter samples
-      param_samples <- matrix(
-        rnorm(n_params * n_samples, 
-              mean = rep(vi_mean, n_samples),
-              sd = rep(vi_std, n_samples)),
-        nrow = n_params,
-        ncol = n_samples
-      )
-      
-      result <- list(
-        variational_mean = vi_mean,
-        variational_std = vi_std,
-        parameter_samples = param_samples,
-        method = "statistical_approximation",
-        convergence = TRUE
-      )
       
       return(result)
     }

@@ -96,14 +96,14 @@ ReportingService <- R6::R6Class("ReportingService",
         
         # Generate RMarkdown content
         rmd_content <- private$create_optimization_rmd(result, plots)
-        rmd_file <- file.path(output_dir, "temp_report.Rmd")
+        rmd_file <- tempfile("mlsampling-report-", tmpdir = output_dir, fileext = ".Rmd")
+        on.exit(unlink(rmd_file), add = TRUE)
         writeLines(rmd_content, rmd_file)
         
         # Render report
-        rmarkdown::render(rmd_file, output_file = filename, output_dir = output_dir, quiet = TRUE)
+        rmarkdown::render(rmd_file, output_format = paste0(format, "_document"), output_file = filename, output_dir = output_dir, quiet = TRUE)
         
         # Cleanup
-        if (file.exists(rmd_file)) unlink(rmd_file)
         # Optional: cleanup plots dir if embedded? usually keep for reference
         
         return(list(
@@ -134,11 +134,11 @@ ReportingService <- R6::R6Class("ReportingService",
         output_path <- file.path(output_dir, filename)
         
         rmd_content <- private$create_comparison_rmd(comparison_result)
-        rmd_file <- file.path(output_dir, "temp_comparison.Rmd")
+        rmd_file <- tempfile("mlsampling-comparison-", tmpdir = output_dir, fileext = ".Rmd")
+        on.exit(unlink(rmd_file), add = TRUE)
         writeLines(rmd_content, rmd_file)
         
         rmarkdown::render(rmd_file, output_file = filename, output_dir = output_dir, quiet = TRUE)
-        if (file.exists(rmd_file)) unlink(rmd_file)
         
         return(list(success = TRUE, file_path = output_path))
       }, error = function(e) {
@@ -154,19 +154,19 @@ ReportingService <- R6::R6Class("ReportingService",
       
       # Plot sampling locations
       if (!is.null(result$selected_locations)) {
-        plot_path <- file.path(plots_dir, "sampling_locations.png")
+        plot_path <- tempfile("sampling_locations-", tmpdir = plots_dir, fileext = ".png")
         # Need field_data here? The result object typically contains references or we need to pass it
         # Assuming result has some context or we can plot simple points
         # For now, just basic plot if no field data attached to result
-        self$visualization_service$plot_sampling_locations(result$selected_locations, output_path = plot_path)
-        plots$locations <- plot_path
+        rendered <- self$visualization_service$plot_sampling_locations(result$selected_locations, output_path = plot_path)
+        if (isTRUE(rendered$success) && file.exists(plot_path)) plots$locations <- plot_path
       }
       
       # Plot feature importance if available
       if (!is.null(result$feature_importance)) {
-        plot_path <- file.path(plots_dir, "feature_importance.png")
-        self$visualization_service$plot_feature_importance(result$feature_importance, output_path = plot_path)
-        plots$importance <- plot_path
+        plot_path <- tempfile("feature_importance-", tmpdir = plots_dir, fileext = ".png")
+        rendered <- self$visualization_service$plot_feature_importance(result$feature_importance, output_path = plot_path)
+        if (isTRUE(rendered$success) && file.exists(plot_path)) plots$importance <- plot_path
       }
       
       return(plots)

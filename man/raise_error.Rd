@@ -10,6 +10,8 @@ raise_error(message, type = "MLSamplingError", ...)
 \item{message}{Error message}
 
 \item{type}{Error type (e.g., "MLSamplingError", "BDLError")}
+
+\item{...}{Optional call and additional named fields passed to the condition constructor.}
 }
 \description{
 Raise a specific error

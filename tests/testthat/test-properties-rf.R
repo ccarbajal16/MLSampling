@@ -3,9 +3,6 @@
 
 library(testthat)
 
-# Source the RF module directly for testing
-source("../../R/random-forest-optimization.R")
-
 # Check if quickcheck is available
 quickcheck_available <- FALSE # Disable for now to test basic functionality
 
@@ -39,7 +36,7 @@ create_sample_locations_generator <- function(field_data) {
       x = x_coords, 
       y = y_coords, 
       soil_property = rnorm(n_samples, mean = 10, sd = 2),
-      class_property = sample(c("A", "B"), n_samples, replace = TRUE),
+      class_property = sample(rep(c("A", "B"), length.out = n_samples)),
       id = 1:n_samples
     )
     
@@ -51,9 +48,11 @@ create_field_data_generator <- function() {
   function() {
     covariates <- create_spatial_raster_generator()()
     
+    boundary <- terra::as.polygons(terra::ext(covariates))
+    terra::crs(boundary) <- terra::crs(covariates)
     field_data <- list(
       covariates = covariates,
-      boundary = terra::as.polygons(terra::ext(covariates)),
+      boundary = boundary,
       metadata = list(
         crs = terra::crs(covariates),
         extent = terra::ext(covariates)
@@ -136,6 +135,14 @@ test_that("Property 6: RF Task Type Support - RF must support both regression an
     class_result <- rf_opt$fit_model(field_data, existing_samples, target_variable = "class_property")
     expect_true(class_result$model$type == "classification",
                info = paste("Test case", i, ": Model type should be classification"))
+    expect_identical(reg_result$performance$validation, "out_of_bag")
+    expect_equal(reg_result$performance$r2, utils::tail(reg_result$model$rsq, 1L))
+    expect_equal(reg_result$performance$rmse, sqrt(utils::tail(reg_result$model$mse, 1L)))
+    expect_identical(class_result$performance$validation, "out_of_bag")
+    expect_equal(
+      class_result$performance$accuracy,
+      1 - unname(utils::tail(class_result$model$err.rate[, "OOB"], 1L))
+    )
   }
 })
 
@@ -160,11 +167,10 @@ test_that("Property 7: Spatial Autocorrelation Integration - Spatial features sh
   imp_no_spatial <- rf_no_spatial$get_feature_importance()
   
   # Property: Spatial model should have more features (or at least the spatial ones)
-  # In our implementation, we added 'spatial_lag'
-  expect_true("spatial_lag" %in% imp_spatial$feature,
-              info = "Spatial lag feature missing in spatial model")
-  expect_false("spatial_lag" %in% imp_no_spatial$feature,
-               info = "Spatial lag feature present in non-spatial model")
+  expect_true(all(c("spatial_x", "spatial_y") %in% imp_spatial$feature),
+              info = "Coordinate predictor missing in spatial model")
+  expect_false(any(c("spatial_x", "spatial_y") %in% imp_no_spatial$feature),
+               info = "Coordinate predictor present in non-spatial model")
 })
 
 test_that("RF Optimization generates valid locations", {
@@ -180,4 +186,37 @@ test_that("RF Optimization generates valid locations", {
   
   expect_equal(nrow(new_locs), n_new)
   expect_true(all(c("x", "y") %in% names(new_locs)))
+})
+
+test_that("RF rank is deterministic for fixed fitted trees and supplied candidates", {
+  set.seed(27)
+  x <- seq(0, 1, length.out = 40)
+  observed <- data.frame(x = x, y = rev(x), response = x^2)
+  field <- list(covariates = NULL)
+  model <- RandomForestOptimization$new(list(ntree = 80, nodesize = 2))
+  model$fit_model(field, observed, target_variable = "response")
+  candidates <- data.frame(x = c(0.02, 0.25, 0.62, 0.77, 0.77), y = c(0.94, 0.22, 0.61, 0.44, 0.44))
+  for (strategy in c("importance", "uncertainty", "hybrid")) {
+    set.seed(3)
+    one <- model$optimize_locations(field, 3, candidates, strategy)
+    set.seed(12)
+    two <- model$optimize_locations(field, 3, candidates, strategy)
+    expect_identical(one, two)
+    expect_equal(nrow(one), 3L)
+    expect_false(anyDuplicated(one) > 0)
+  }
+  expect_error(model$optimize_locations(field, 5, candidates), class = "RFError")
+  expect_error(model$optimize_locations(field, 1.5, candidates), class = "RFError")
+})
+
+test_that("RF excludes earlier sites and supplied candidates outside the boundary", {
+  rectangle <- cbind(c(0, 10, 10, 0, 0), c(0, 0, 10, 10, 0))
+  boundary <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(rectangle)), crs = 32618))
+  observed <- data.frame(x = c(1, 3, 5, 7, 9), y = c(1, 2, 3, 4, 9), target = seq_len(5))
+  field <- list(boundary = boundary)
+  model <- RandomForestOptimization$new(list(ntree = 25, nodesize = 1))
+  model$fit_model(field, observed, target_variable = "target")
+  candidates <- data.frame(x = c(1, 3, 8, 12), y = c(1, 2, 5, 7))
+  expect_equal(model$optimize_locations(field, 1, candidates)$x, 8)
+  expect_error(model$optimize_locations(field, 2, candidates), class = "RFError")
 })

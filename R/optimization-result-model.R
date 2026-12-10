@@ -785,6 +785,7 @@ create_optimization_result <- function(...) {
 #' Validate optimization result (backward compatibility)
 #' @param optimization_result Optimization result object
 #' @param strict_validation Logical for strict validation
+#' @param skip_ml If true, validate only the legacy result structure.
 #' @return Validation results
 #' @export
 validate_optimization_result <- function(optimization_result, strict_validation = TRUE, skip_ml = FALSE) {

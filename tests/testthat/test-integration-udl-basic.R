@@ -28,9 +28,9 @@ test_that("UDL workflow handles synthetic spatial data correctly", {
   expect_true(all(result$selected_locations$model == "UDL"))
   
   # Verify spatial distribution quality
-  expect_true(result$metrics$coverage > 0.7)
-  expect_true(result$metrics$spatial_balance > 0.6)
-  expect_true(result$metrics$diversity > 0.5)
+  expect_true(is.finite(result$metrics$mean_distance_to_sample))
+  expect_true(result$metrics$spatial_balance > 0 && result$metrics$spatial_balance <= 1)
+  expect_identical(result$metrics$n_selected, 20L)
 })
 
 test_that("UDL workflow preserves CRS throughout processing", {
@@ -85,7 +85,7 @@ test_that("UDL workflow handles different optimization methods", {
   for (result in list(result_genetic, result_sa, result_greedy)) {
     expect_s3_class(result$selected_locations, "data.frame")
     expect_equal(nrow(result$selected_locations), 10)
-    expect_true(all(c("coverage", "efficiency", "diversity") %in% 
+    expect_true(all(c("mean_distance_to_sample", "n_selected", "spatial_balance") %in%
                     names(result$metrics)))
   }
   
@@ -162,9 +162,9 @@ test_that("UDL workflow handles edge cases gracefully", {
 # Helper function to create synthetic field data
 create_synthetic_field_data <- function(pattern = "gradient", 
                                        size = c(100, 100), 
-                                       crs = "EPSG:4326") {
+                                       crs = "EPSG:32633") {
   # Create extent based on CRS
-  if (grepl("326", crs)) {
+  if (identical(crs, "EPSG:4326")) {
     # Geographic CRS - use decimal degrees
     extent <- c(-1, 1, -1, 1)
   } else {

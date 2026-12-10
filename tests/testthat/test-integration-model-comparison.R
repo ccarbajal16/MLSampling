@@ -4,10 +4,6 @@
 
 library(testthat)
 
-source("../../R/soil-sampling-tool.R")
-source("../../R/config-management.R")
-source("../../R/benchmarking.R")
-
 # Helper function to create synthetic field data
 create_synthetic_field_data <- function(size = c(100, 100)) {
   r <- terra::rast(nrows = size[1], ncols = size[2], nlyr = 2)
@@ -77,33 +73,22 @@ test_that("Model comparison provides statistical significance testing", {
   expect_true("statistical_tests" %in% names(comparison_result))
   stats <- comparison_result$statistical_tests
   
-  expect_true("coverage_test" %in% names(stats))
-  expect_true("efficiency_test" %in% names(stats))
+  expect_match(stats$test, "Exploratory Wilcoxon")
+  expect_true(all(is.na(diag(stats$p_values))))
   expect_true("p_values" %in% names(stats))
   expect_true("effect_sizes" %in% names(stats))
   
   # Verify p-values are valid
-  expect_true(all(stats$p_values >= 0 & stats$p_values <= 1))
+  finite <- stats$p_values[is.finite(stats$p_values)]
+  expect_true(all(finite >= 0 & finite <= 1))
 })
 
-test_that("Model comparison handles algorithm failures gracefully", {
+test_that("Model comparison reports unknown algorithms instead of substituting results", {
   tool <- SoilSamplingTool$new()
   field_data <- create_synthetic_field_data()
-  
-  # Mock UFN failure when torch is not available
-  if (!requireNamespace("torch", quietly = TRUE) || !torch::torch_is_installed()) {
-    comparison_result <- tool$compare_models(
-      field_data = field_data,
-      n_new_samples = 10,
-      algorithms = c("UDL", "UFN"),
-      handle_failures = TRUE
-    )
-    
-    # Should still have UDL results
-    expect_true("UDL" %in% names(comparison_result$results))
-    expect_true("failure_summary" %in% names(comparison_result))
-    expect_true("UFN" %in% comparison_result$failure_summary$failed_algorithms)
-  }
+  expect_error(tool$compare_models(field_data, n_new_samples = 10,
+                                   algorithms = c("UDL", "unavailable")),
+               "Unsupported algorithms: unavailable", class = "ConfigurationError")
 })
 
 test_that("Model comparison provides comprehensive performance metrics", {
@@ -122,9 +107,8 @@ test_that("Model comparison provides comprehensive performance metrics", {
   expect_true("performance_summary" %in% names(comparison_result))
   summary <- comparison_result$performance_summary
   
-  expected_metrics <- c("execution_time", "memory_usage", "coverage", 
-                       "efficiency", "diversity", "spatial_balance")
-  
+  expected_metrics <- c("spatial_balance", "elapsed_seconds", "mean_distance_to_sample")
+
   for (metric in expected_metrics) {
     expect_true(metric %in% names(summary))
     expect_true("UDL" %in% names(summary[[metric]]))
@@ -181,17 +165,11 @@ test_that("Model comparison generates visualization-ready output", {
     generate_plots = TRUE
   )
   
-  # Verify visualization data
-  expect_true("visualization_data" %in% names(comparison_result))
-  viz_data <- comparison_result$visualization_data
-  
-  expect_true("comparison_plots" %in% names(viz_data))
-  expect_true("performance_radar" %in% names(viz_data))
-  expect_true("spatial_distribution" %in% names(viz_data))
-  
-  # Verify plot data structure
-  expect_true("ggplot_data" %in% names(viz_data$comparison_plots))
-  expect_true("plotly_config" %in% names(viz_data$comparison_plots))
+  expect_named(comparison_result$comparison_matrix,
+               c("algorithm", "spatial_balance", "elapsed_seconds"))
+  expect_true(all(is.finite(comparison_result$comparison_matrix$elapsed_seconds)))
+  expect_true(all(vapply(comparison_result$results,
+    function(x) nrow(x$selected_locations) > 0, logical(1))))
 })
 
 test_that("Model comparison respects constitutional performance requirements", {
@@ -212,16 +190,15 @@ test_that("Model comparison respects constitutional performance requirements", {
   execution_time <- as.numeric(difftime(end_time, start_time, units = "secs"))
   
   # Constitutional requirement: Should complete within reasonable time
-  expect_lt(execution_time, 600,  # 10 minutes for comparison
-           info = paste("Model comparison took", round(execution_time, 2), "seconds"))
+  expect_lt(execution_time, 600)
   
   # Verify constitutional compliance tracking
   expect_true("constitutional_compliance" %in% names(comparison_result))
   compliance <- comparison_result$constitutional_compliance
   
-  expect_true("performance_requirements_met" %in% names(compliance))
-  expect_true("spatial_analysis_excellence" %in% names(compliance))
-  expect_true("testing_standards_followed" %in% names(compliance))
+  expect_true(is.logical(compliance$time_compliant))
+  expect_true(is.na(compliance$overall_compliant))
+  expect_true(is.na(compliance$memory_compliant))
 })
 
 test_that("Model comparison provides actionable recommendations", {
@@ -242,7 +219,7 @@ test_that("Model comparison provides actionable recommendations", {
   
   expect_true("best_algorithm" %in% names(recommendations))
   expect_true("rationale" %in% names(recommendations))
-  expect_true("alternative_scenarios" %in% names(recommendations))
+  expect_match(recommendations$basis, "not predictive accuracy")
   
   # Verify rationale includes specific metrics
   expect_true(is.character(recommendations$rationale))

@@ -6,6 +6,11 @@
 \usage{
 ResourceError(message, ...)
 }
+\arguments{
+\item{message}{Error message}
+
+\item{...}{Optional call and additional named fields stored on the condition.}
+}
 \description{
 Resource/Memory Error
 }

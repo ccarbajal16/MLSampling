@@ -142,7 +142,7 @@ Optimize sampling locations using Random Forest
   field_data,
   n_new_samples,
   candidate_points = NULL,
-  strategy = "importance"
+  strategy = "uncertainty"
 )}\if{html}{\out{</div>}}
 }
 
@@ -155,7 +155,7 @@ Optimize sampling locations using Random Forest
 
 \item{\code{candidate_points}}{Optional set of candidate points}
 
-\item{\code{strategy}}{Sampling strategy ("importance", "uncertainty", "hybrid")}
+\item{\code{strategy}}{Importance-weighted predictor novelty, between-tree disagreement, or an equal-rank combination ("importance", "uncertainty", or "hybrid"). Disagreement is not a calibrated interval.}
 }
 \if{html}{\out{</div>}}
 }

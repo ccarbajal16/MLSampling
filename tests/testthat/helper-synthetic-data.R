@@ -1,5 +1,5 @@
-create_synthetic_field_data <- function(size = c(100, 100), pattern = "random", crs = "EPSG:4326") {
-  extent <- if (grepl("326", crs)) c(-1, 1, -1, 1) else c(0, 1000, 0, 1000)
+create_synthetic_field_data <- function(size = c(100, 100), pattern = "random", crs = "EPSG:32633") {
+  extent <- if (identical(crs, "EPSG:4326")) c(-1, 1, -1, 1) else c(0, 1000, 0, 1000)
   r <- terra::rast(extent = terra::ext(extent), nrows = size[1], ncols = size[2], nlyr = 2, crs = crs)
 
   n <- terra::ncell(r)

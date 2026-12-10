@@ -3,20 +3,6 @@
 
 library(testthat)
 
-# Source necessary files
-source("../../R/config-management.R")
-source("../../R/progress-manager.R")
-source("../../R/resource-manager.R")
-source("../../R/bayesian-deep-learning.R")
-source("../../R/random-forest-optimization.R")
-source("../../R/ml-ensemble-manager.R")
-source("../../R/spatial-analysis-engine.R")
-source("../../R/design-comparison.R")
-source("../../R/benchmarking.R")
-source("../../R/data-validation.R")
-source("../../R/soil-sampling-tool.R")
-source("../../R/ml-sampling-tool.R")
-
 test_that("ProgressManager works correctly", {
   pm <- ProgressManager$new()
   expect_true(inherits(pm, "ProgressManager"))

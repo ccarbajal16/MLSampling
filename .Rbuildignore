@@ -12,3 +12,6 @@
 ^\.claude$
 ^\.vscode$
 ^examples$
+^vignettes/(advanced-ml-optimization|ml-sampling-examples|ml-sampling-overview|ml-sampling-quickstart|performance-optimization|troubleshooting)\.Rmd$
+^cran-comments\.md$
+^inst/scripts/main\.R$

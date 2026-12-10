@@ -96,6 +96,8 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
       
       # Store fitted model
       private$model <- model_result$model
+      private$training_features <- training_data$features
+      private$training_coordinates <- training_data$all_coordinates
       private$importance_cache <- model_result$importance
       
       return(list(
@@ -111,35 +113,69 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
     #' @param field_data List containing boundary, covariates, and metadata
     #' @param n_new_samples Number of new samples to select
     #' @param candidate_points Optional set of candidate points
-    #' @param strategy Sampling strategy ("importance", "uncertainty", "hybrid")
+    #' @param strategy Importance-weighted predictor novelty, between-tree
+    #' disagreement, or an equal-rank combination ("importance", "uncertainty",
+    #' or "hybrid"). Disagreement is not a calibrated uncertainty interval.
     #'
     #' @return Data frame of optimized sample locations
     optimize_locations = function(field_data, 
                                   n_new_samples, 
                                   candidate_points = NULL,
-                                  strategy = "importance") {
+                                  strategy = "uncertainty") {
       
       if (is.null(private$model)) {
         stop(RFError("Model must be fitted before optimization"))
       }
       
-      # Generate candidate points if not provided
-      if (is.null(candidate_points)) {
-        candidate_points <- private$generate_candidates(field_data)
+      if (!is.numeric(n_new_samples) || length(n_new_samples) != 1L ||
+          !is.finite(n_new_samples) || n_new_samples < 1 ||
+          n_new_samples != floor(n_new_samples)) {
+        stop(RFError("n_new_samples must be a positive integer"))
       }
-      
-      # Predict on candidate points
-      predictions <- private$predict_on_candidates(candidate_points)
-      
-      # Select locations based on strategy
-      selected_indices <- switch(strategy,
-        "importance" = private$select_by_importance(predictions, n_new_samples),
-        "uncertainty" = private$select_by_uncertainty(predictions, n_new_samples),
-        "hybrid" = private$select_hybrid(predictions, n_new_samples),
-        stop(RFError(paste("Unknown strategy", strategy)))
+      strategy <- match.arg(strategy, c("uncertainty", "importance", "hybrid"))
+      if (is.null(candidate_points)) {
+        candidate_points <- private$generate_candidates(field_data, n_new_samples)
+      }
+      coords <- private$coordinate_matrix(candidate_points, field_data)
+      features <- private$make_features(coords, field_data)
+      if (!identical(names(features), names(private$training_features))) {
+        stop(RFError("Candidate covariates must match the fitted Random Forest predictors"))
+      }
+      keys <- function(x) paste(formatC(x[, 1L], digits = 13, format = "fg"),
+                                formatC(x[, 2L], digits = 13, format = "fg"))
+      valid <- complete.cases(features) & !duplicated(coords) &
+        !keys(coords) %in% keys(private$training_coordinates) &
+        rowSums(!is.finite(as.matrix(features))) == 0L
+      if (!is.null(field_data$boundary)) {
+        boundary <- if (inherits(field_data$boundary, "SpatVector")) sf::st_as_sf(field_data$boundary) else field_data$boundary
+        raster_crs <- if (is.null(field_data$covariates)) sf::st_crs(boundary) else sf::st_crs(terra::crs(field_data$covariates))
+        candidates_sf <- sf::st_as_sf(data.frame(x = coords[, 1L], y = coords[, 2L]),
+                                       coords = c("x", "y"), crs = raster_crs)
+        if (!isTRUE(sf::st_crs(candidates_sf) == sf::st_crs(boundary))) {
+          candidates_sf <- sf::st_transform(candidates_sf, sf::st_crs(boundary))
+        }
+        valid <- valid & lengths(sf::st_intersects(candidates_sf, boundary)) > 0L
+      }
+      if (sum(valid) < n_new_samples) {
+        stop(RFError("Not enough unique candidates with complete Random Forest predictors"))
+      }
+      ix <- which(valid)
+      features <- features[ix, , drop = FALSE]
+      importance <- uncertainty <- NULL
+      if (strategy %in% c("importance", "hybrid")) {
+        importance <- private$candidate_novelty(features)
+      }
+      if (strategy %in% c("uncertainty", "hybrid")) {
+        uncertainty <- private$candidate_uncertainty(features)
+      }
+      chosen <- switch(strategy,
+        "importance" = order(importance, decreasing = TRUE),
+        "uncertainty" = order(uncertainty, decreasing = TRUE),
+        "hybrid" = order(rank(-importance, ties.method = "average") +
+                         rank(-uncertainty, ties.method = "average"))
       )
-      
-      return(candidate_points[selected_indices, ])
+      candidate_points[ix[chosen[seq_len(n_new_samples)]], , drop = FALSE]
+
     },
     
     #' Get Feature Importance
@@ -161,6 +197,9 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
     # Fitted model
     model = NULL,
     
+    training_features = NULL,
+    training_coordinates = NULL,
+
     # Importance cache
     importance_cache = NULL,
     
@@ -173,6 +212,7 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
         mtry = NULL, # Default to sqrt(p) for class, p/3 for reg
         nodesize = 5,
         importance = TRUE,
+        importance_type = 1L,
         
         # Spatial parameters
         spatial_autocorr = TRUE,
@@ -190,103 +230,81 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
       modifyList(default_config, user_config)
     },
     
-    # Prepare training data
-    prepare_training_data = function(field_data, existing_samples, target_variable) {
-      
-      # Extract spatial coordinates
-      if (inherits(existing_samples, "sf")) {
-        coords <- sf::st_coordinates(existing_samples)
-        sample_data <- sf::st_drop_geometry(existing_samples)
-      } else {
-        coords <- as.matrix(existing_samples[, c("x", "y")])
-        sample_data <- existing_samples[, !names(existing_samples) %in% c("x", "y"), drop = FALSE]
-      }
-      
-      # Extract covariates
-      if (!is.null(field_data$covariates)) {
-        covariate_values <- terra::extract(
-          field_data$covariates,
-          coords,
-          method = "bilinear"
-        )
-        # terra::extract() returns an ID column only for SpatVector input, not
-        # for a coordinate matrix. Drop it only when it is actually present,
-        # otherwise the first covariate is discarded instead.
-        if ("ID" %in% names(covariate_values)) {
-          covariate_values <- covariate_values[
-            , names(covariate_values) != "ID", drop = FALSE
-          ]
-        }
-      } else {
-        covariate_values <- coords
-      }
-      
-      # Determine target
-      if (is.null(target_variable)) {
-        numeric_cols <- sapply(sample_data, is.numeric)
-        if (any(numeric_cols)) {
-          target_variable <- names(sample_data)[which(numeric_cols)[1]]
+    # Put sf coordinates in the covariate CRS. Unlabelled x/y values are
+    # interpreted in that CRS by contract.
+    coordinate_matrix = function(points, field_data) {
+      if (inherits(points, "sf")) {
+        crs <- if (!is.null(field_data$covariates)) {
+          sf::st_crs(terra::crs(field_data$covariates))
+        } else if (!is.null(field_data$boundary)) {
+          sf::st_crs(field_data$boundary)
         } else {
-          stop(RFError("No numeric target variable found"))
+          sf::st_crs(points)
         }
+        if (!is.na(crs) && is.na(sf::st_crs(points))) {
+          stop(RFError("Sampling points require a coordinate reference system"))
+        }
+        if (!is.na(crs) && sf::st_crs(points) != crs) {
+          points <- sf::st_transform(points, crs)
+        }
+        if (any(sf::st_geometry_type(points) != "POINT") || any(sf::st_is_empty(points))) {
+          stop(RFError("Sampling geometries must be nonempty points"))
+        }
+        return(sf::st_coordinates(points)[, 1:2, drop = FALSE])
       }
-      
-      target_values <- sample_data[[target_variable]]
-      
-      # Handle spatial autocorrelation
-      features <- covariate_values
-      if (private$config$spatial_autocorr) {
-        spatial_features <- private$calculate_spatial_features(coords, target_values)
-        features <- cbind(features, spatial_features)
+      if (!is.data.frame(points) || !all(c("x", "y") %in% names(points)) ||
+          !is.numeric(points$x) || !is.numeric(points$y)) {
+        stop(RFError("Sampling points need numeric x and y columns"))
       }
-      
-      # Clean data
-      complete_cases <- complete.cases(features, target_values)
-      
-      return(list(
-        features = features[complete_cases, , drop = FALSE],
-        targets = target_values[complete_cases],
-        coords = coords[complete_cases, , drop = FALSE],
-        task_type = if(is.factor(target_values)) "classification" else "regression"
-      ))
+      as.matrix(points[, c("x", "y")])
     },
-    
-    # Calculate spatial features (e.g., spatial lag)
-    calculate_spatial_features = function(coords, values) {
-      # Simple distance-based spatial lag features
-      # In a real implementation, this would use more sophisticated spatial weights
-      
-      dist_mat <- as.matrix(dist(coords))
-      diag(dist_mat) <- Inf
-      
-      # Inverse distance weighting
-      weights <- 1 / dist_mat
-      
-      # Normalize weights
-      weights <- weights / rowSums(weights)
 
-      # A distance weighted mean is undefined for a categorical target, so use
-      # the neighbourhood class composition instead: one column per level
-      # holding the weighted proportion of neighbours belonging to it. The
-      # columns of each row sum to 1, mirroring the single spatial_lag column
-      # produced for a numeric target.
-      if (is.factor(values)) {
-        indicators <- vapply(
-          levels(values),
-          function(level) as.numeric(values == level),
-          numeric(length(values))
-        )
-        class_lag <- weights %*% indicators
-        colnames(class_lag) <- paste0("spatial_lag_", levels(values))
-        return(as.data.frame(class_lag))
+    make_features = function(coords, field_data) {
+      if (any(!is.finite(coords))) {
+        stop(RFError("Sampling coordinates must be finite"))
       }
-
-      # Calculate spatial lag
-      spatial_lag <- as.vector(weights %*% values)
-
-      return(data.frame(spatial_lag = spatial_lag))
+      # Coordinate-only spatial predictors avoid sharing observed outcomes
+      # between out-of-bag rows and the trees' training feature matrices.
+      spatial <- data.frame(spatial_x = coords[, 1L], spatial_y = coords[, 2L])
+      if (is.null(field_data$covariates)) return(spatial)
+      features <- as.data.frame(terra::extract(field_data$covariates, coords, method = "bilinear"))
+      if (isTRUE(private$config$spatial_autocorr)) features <- cbind(features, spatial)
+      names(features) <- make.unique(names(features))
+      if (!all(vapply(features, is.numeric, logical(1)))) {
+        stop(RFError("Random Forest candidate scoring requires numeric raster covariates"))
+      }
+      features
     },
-    
+
+    prepare_training_data = function(field_data, existing_samples, target_variable) {
+      coords <- private$coordinate_matrix(existing_samples, field_data)
+      sample_data <- if (inherits(existing_samples, "sf")) sf::st_drop_geometry(existing_samples) else existing_samples
+      sample_data <- sample_data[, !names(sample_data) %in% c("x", "y"), drop = FALSE]
+      if (is.null(target_variable)) {
+        numeric_cols <- vapply(sample_data, is.numeric, logical(1)) &
+          !tolower(names(sample_data)) %in% c("id", "sample_id", "location_id")
+        target_variable <- names(sample_data)[numeric_cols][1L]
+      }
+      if (length(target_variable) != 1L || is.na(target_variable) ||
+          !target_variable %in% names(sample_data)) {
+        stop(RFError("Specify an available numeric or factor target variable"))
+      }
+      targets <- sample_data[[target_variable]]
+      if (!is.numeric(targets) && !is.factor(targets)) {
+        stop(RFError("Random Forest target must be numeric or a factor"))
+      }
+      features <- private$make_features(coords, field_data)
+      ok <- complete.cases(features, targets) & rowSums(!is.finite(as.matrix(features))) == 0L
+      if (is.numeric(targets)) ok <- ok & is.finite(targets)
+      targets <- targets[ok]
+      if (is.factor(targets)) targets <- droplevels(targets)
+      if (length(targets) < 2L || length(unique(targets)) < 2L) {
+        stop(RFError("Random Forest requires at least two complete observations with differing targets"))
+      }
+      list(features = features[ok, , drop = FALSE], targets = targets, all_coordinates = coords,
+           task_type = if (is.factor(targets)) "classification" else "regression")
+    },
+
     # Tune hyperparameters
     tune_hyperparameters = function(data) {
       # Simple random search or grid search
@@ -332,24 +350,31 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
       )
       
       # Calculate importance
-      importance_scores <- randomForest::importance(rf_model)
+      importance_scores <- randomForest::importance(rf_model, type = if (private$config$importance) private$config$importance_type else 2L)
       importance_df <- data.frame(
         feature = rownames(importance_scores),
         importance = importance_scores[, 1]
       )
       importance_df <- importance_df[order(-importance_df$importance), ]
       
-      # Performance metrics
-      predictions <- predict(rf_model, data$features)
+      # Use the stored out-of-bag estimates, not fitted training predictions.
+      # These are internal diagnostics, not spatially independent validation.
       if (data$task_type == "classification") {
-        accuracy <- mean(predictions == data$targets)
-        performance <- list(accuracy = accuracy)
+        error_rate <- unname(utils::tail(rf_model$err.rate[, "OOB"], 1L))
+        performance <- list(
+          accuracy = if (is.finite(error_rate)) 1 - error_rate else NA_real_,
+          validation = "out_of_bag"
+        )
       } else {
-        rmse <- sqrt(mean((predictions - data$targets)^2))
-        r2 <- 1 - sum((data$targets - predictions)^2) / sum((data$targets - mean(data$targets))^2)
-        performance <- list(rmse = rmse, r2 = r2)
+        mse <- utils::tail(rf_model$mse, 1L)
+        r2 <- utils::tail(rf_model$rsq, 1L)
+        performance <- list(
+          rmse = if (is.finite(mse)) sqrt(mse) else NA_real_,
+          r2 = if (is.finite(r2)) r2 else NA_real_,
+          validation = "out_of_bag"
+        )
       }
-      
+
       return(list(
         model = rf_model,
         importance = importance_df,
@@ -357,70 +382,45 @@ RandomForestOptimization <- R6::R6Class("RandomForestOptimization",
       ))
     },
     
-    # Generate candidate points
-    generate_candidates = function(field_data) {
-      # Use terra to sample random points from the field
-      if (!is.null(field_data$boundary)) {
-        boundary_v <- if (inherits(field_data$boundary, "sf")) {
-          terra::vect(field_data$boundary)
-        } else {
-          field_data$boundary
-        }
-        points_vec <- terra::spatSample(
-          boundary_v,
-          size = private$config$n_candidates,
-          method = "random"
-        )
-        coords <- terra::crds(points_vec)
-        return(data.frame(x = coords[, 1], y = coords[, 2]))
-      } else {
-        # Fallback if no boundary
-        stop("RFError: Boundary required to generate candidates")
+    # Use the field boundary for drawing, then express coordinates in the
+    # raster CRS so extraction and returned numeric coordinates agree.
+    generate_candidates = function(field_data, n_new_samples) {
+      if (is.null(field_data$boundary)) {
+        stop(RFError("Boundary required to generate candidates"))
       }
+      boundary <- if (inherits(field_data$boundary, "SpatVector")) field_data$boundary else terra::vect(field_data$boundary)
+      points <- terra::spatSample(boundary, size = max(n_new_samples, private$config$n_candidates), method = "random")
+      if (!is.null(field_data$covariates) && !identical(terra::crs(points), terra::crs(field_data$covariates))) {
+        points <- terra::project(points, terra::crs(field_data$covariates))
+      }
+      coords <- terra::crds(points)
+      data.frame(x = coords[, 1L], y = coords[, 2L])
     },
-    
-    # Predict on candidates
-    predict_on_candidates = function(candidates) {
-      # Extract features for candidates
-      # Note: This requires the field_data available in private scope or passed
-      # For now assuming we can extract from field_data passed to optimize_locations
-      # But optimize_locations logic needs to extract features first.
-      
-      # Placeholder: In real flow, we need to extract features for candidates
-      # similar to training data preparation.
-      
-      # Return dummy predictions for now to satisfy interface
-      n <- nrow(candidates)
-      return(list(
-        predicted = runif(n),
-        uncertainty = runif(n) # RF variance or similar
-      ))
+
+    # Weighted standardized departure from the observed predictor profile;
+    # this is a transparent novelty heuristic, not prediction error.
+    candidate_novelty = function(features) {
+      center <- vapply(private$training_features, stats::median, numeric(1))
+      spread <- vapply(private$training_features, stats::sd, numeric(1))
+      weights <- private$importance_cache$importance[match(names(features), private$importance_cache$feature)]
+      weights[!is.finite(weights) | weights < 0 | !is.finite(spread) | spread <= 0] <- 0
+      keep <- weights > 0
+      if (!any(keep)) {
+        stop(RFError("Importance ranking needs at least one variable with positive importance and variation; try the uncertainty strategy"))
+      }
+      scaled <- abs(sweep(sweep(as.matrix(features[, keep, drop = FALSE]), 2L, center[keep]), 2L, spread[keep], "/"))
+      as.vector(scaled %*% (weights[keep] / sum(weights[keep])))
     },
-    
-    # Selection strategies
-    select_by_importance = function(predictions, n) {
-      # Select points where the model is most uncertain? 
-      # Or where the feature values are high?
-      # Usually "importance" strategy in sampling means sampling where important features vary most.
-      
-      # For this placeholder, we'll select randomly to ensure it runs
-      sample(length(predictions$predicted), n)
-    },
-    
-    select_by_uncertainty = function(predictions, n) {
-      # Select points with highest uncertainty
-      order(predictions$uncertainty, decreasing = TRUE)[1:n]
-    },
-    
-    select_hybrid = function(predictions, n) {
-      # Mix of importance and uncertainty
-      n_imp <- floor(n / 2)
-      n_unc <- n - n_imp
-      
-      idx_imp <- private$select_by_importance(predictions, n_imp)
-      idx_unc <- private$select_by_uncertainty(predictions, n_unc)
-      
-      unique(c(idx_imp, idx_unc))
+
+    # Tree disagreement is a ranking heuristic, not a calibrated interval.
+    candidate_uncertainty = function(features) {
+      if (identical(private$model$type, "classification")) {
+        votes <- stats::predict(private$model, features, type = "prob")
+        return(1 - apply(votes, 1L, max))
+      }
+      if (private$model$ntree < 2L) stop(RFError("Tree disagreement requires at least two trees"))
+      tree_predictions <- stats::predict(private$model, features, predict.all = TRUE)$individual
+      apply(tree_predictions, 1L, stats::sd)
     }
   )
 )

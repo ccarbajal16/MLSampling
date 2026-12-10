@@ -6,8 +6,8 @@ test_that("MLSampling$run_udl() method contract", {
   tool <- suppressWarnings(MLSampling$new())
 
   field_data <- list(
-    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,100,0,0,100,100,0,0), ncol=2))), crs = 32633)),
-    covariates = terra::rast(matrix(runif(100), 10, 10), crs = "EPSG:32633"),
+    boundary = sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0,0,100,0,100,100,0,100,0,0), ncol=2, byrow=TRUE))), crs = 32633)),
+    covariates = terra::rast(matrix(runif(100), 10, 10), extent = terra::ext(0, 100, 0, 100), crs = "EPSG:32633"),
     metadata = list(n_locations = 100)
   )
 

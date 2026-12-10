@@ -3,9 +3,6 @@
 
 library(testthat)
 
-# Source the module directly
-source("../../R/spatial-analysis-engine.R")
-
 # Generators
 create_spatial_raster_generator <- function() {
   function() {
