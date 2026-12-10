@@ -7,7 +7,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/ccarbajal16/MLSampling/blob/master/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/ccarbajal16/MLSampling/blob/v0.1.0/DESCRIPTION)
 
 Carbajal C (2026). *MLSampling: Spatial Sampling Design with Random
 Forests and Raster Covariates*. R package version 0.1.0,
