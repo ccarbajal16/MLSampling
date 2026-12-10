@@ -1,34 +1,14 @@
 # MLSampling
 
-Main interface for the MLSampling package. Integrates multiple machine
-learning models (BDL, RF, UDL, UFN) and ensemble strategies for
-optimizing spatial sampling designs. Provides advanced spatial analysis,
-design comparison, and uncertainty quantification.
+Main interface for spatial sampling designs, Random Forest candidate
+ranking, and comparisons based on measured spatial distances.
 
 ## Details
 
-The MLSampling class integrates all constitutional principles:
-
-- Code Quality Excellence: Comprehensive error handling and validation
-
-- Spatial Analysis Excellence: Modern terra/sf usage with CRS validation
-
-- Testing Standards: 90%+ test coverage with TDD approach
-
-- User Experience Consistency: Consistent APIs and progress feedback
-
-- Performance Excellence: Memory efficiency and parallel support
-
-It combines the core capabilities of the legacy SoilSamplingTool with
-advanced ML modules:
-
-- Bayesian Deep Learning (BDL) for uncertainty quantification
-
-- Random Forest (RF) for feature importance-based optimization
-
-- Ensemble methods (Voting, Stacking)
-
-- Unified Deep Learning (UDL) & Unified Feature Network (UFN)
+Legacy UDL, UFN, and BDL names refer to geometric design, covariate
+maximin, and linear-model prediction uncertainty, respectively. No
+neural model is fitted. Ensemble voting combines proposed locations
+without claiming independent validation.
 
 ## Public fields
 
@@ -142,8 +122,8 @@ advanced ML modules:
 
 - `validate_system`:
 
-  Whether to validate system requirements Run Unified Deep Learning
-  (UDL) optimization
+  Whether to validate system requirements Run a geometric spatial design
+  through the legacy UDL interface
 
 ------------------------------------------------------------------------
 
@@ -230,11 +210,12 @@ metrics Run Unified Feature Network (UFN) optimization
 
 - `force_neural_network`:
 
-  Force use of neural network (requires torch)
+  Request an unavailable neural mode (raises an error)
 
 - `force_statistical_fallback`:
 
-  Force use of statistical fallback
+  Retained for compatibility; covariate maximin is always used when
+  available.
 
 #### Returns
 
@@ -254,7 +235,8 @@ Learning Optimization
       uncertainty_type = "total",
       mc_iterations = 100,
       constitutional_compliance = TRUE,
-      save_csv = FALSE
+      save_csv = FALSE,
+      target_variable = NULL
     )
 
 #### Arguments
@@ -287,6 +269,10 @@ Learning Optimization
 
   Boolean flag
 
+- `target_variable`:
+
+  Response column; if omitted, use the first non-ID numeric column.
+
 #### Returns
 
 OptimizationResult with uncertainty data Run Random Forest Optimization
@@ -304,7 +290,9 @@ OptimizationResult with uncertainty data Run Random Forest Optimization
       feature_importance_method = "permutation",
       spatial_autocorr = TRUE,
       constitutional_compliance = TRUE,
-      save_csv = FALSE
+      save_csv = FALSE,
+      target_variable = NULL,
+      strategy = "uncertainty"
     )
 
 #### Arguments
@@ -336,6 +324,15 @@ OptimizationResult with uncertainty data Run Random Forest Optimization
 - `save_csv`:
 
   Boolean flag
+
+- `target_variable`:
+
+  Response column; if omitted, use the first non-ID numeric column.
+
+- `strategy`:
+
+  Candidate ranking by between-tree disagreement, predictor novelty, or
+  their rank combination.
 
 #### Returns
 

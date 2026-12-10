@@ -1,36 +1,18 @@
 # BayesianDeepLearning
 
-Implements Bayesian Deep Learning techniques for spatial uncertainty
-quantification in sampling optimization. Provides Monte Carlo dropout,
-variational inference, and comprehensive uncertainty estimation
-capabilities.
-
-## Details
-
-The BayesianDeepLearning class integrates with the torch framework to
-provide:
-
-- Monte Carlo dropout for epistemic uncertainty estimation
-
-- Variational inference for parameter uncertainty quantification
-
-- Epistemic, aleatoric, and total uncertainty calculation
-
-- Spatial-aware neural network architectures
+Legacy interface for fitting a linear model and reporting model-based
+prediction uncertainty. No neural model is fitted. Bayesian variational
+inference and neural Monte Carlo dropout are not implemented.
 
 ## Public fields
 
 - `model`:
 
-  Trained torch neural network model
+  Fitted linear model
 
 - `config`:
 
   Configuration parameters for BDL
-
-- `torch_available`:
-
-  Boolean indicating torch availability
 
 - `uncertainty_cache`:
 
@@ -40,15 +22,11 @@ provide:
 
 - `model`:
 
-  Trained torch neural network model
+  Fitted linear model
 
 - `config`:
 
   Configuration parameters for BDL
-
-- `torch_available`:
-
-  Boolean indicating torch availability
 
 - `uncertainty_cache`:
 
@@ -235,7 +213,7 @@ List with predictions and uncertainty estimates
 
 #### Returns
 
-Matrix of MC dropout predictions
+This interface currently raises an explicit unsupported-method error.
 
 #### Examples
 
@@ -281,7 +259,7 @@ Matrix of MC dropout predictions
 
 #### Returns
 
-Variational inference results with parameter distributions
+This interface currently raises an explicit unsupported-method error.
 
 #### Examples
 
@@ -380,111 +358,3 @@ The objects of this class are cloneable with this method.
 - `deep`:
 
   Whether to make a deep clone.
-
-## Examples
-
-``` r
-if (FALSE) { # \dontrun{
-# Initialize BDL module
-bdl <- BayesianDeepLearning$new()
-
-# Fit model with spatial data
-bdl$fit_model(field_data, existing_samples)
-
-# Predict with uncertainty
-predictions <- bdl$predict_with_uncertainty(new_locations)
-
-# Calculate specific uncertainty types
-epistemic <- bdl$epistemic_uncertainty(predictions)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$new`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-bdl <- BayesianDeepLearning$new()
-bdl_custom <- BayesianDeepLearning$new(config = list(dropout_rate = 0.2))
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$fit_model`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-model <- bdl$fit_model(
-  field_data = field_data,
-  existing_samples = samples,
-  target_variable = "soil_property",
-  epochs = 100
-)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$predict_with_uncertainty`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-predictions <- bdl$predict_with_uncertainty(
-  locations = new_locations,
-  n_samples = 100
-)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$mc_dropout_predict`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-mc_predictions <- bdl$mc_dropout_predict(
-  model = fitted_model,
-  data = prediction_data,
-  n_iterations = 100,
-  dropout_rate = 0.1
-)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$variational_inference`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-vi_result <- bdl$variational_inference(
-  data = training_data,
-  prior_params = list(mean = 0, std = 1),
-  n_samples = 1000
-)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$epistemic_uncertainty`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-epistemic <- bdl$epistemic_uncertainty(predictions)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$aleatoric_uncertainty`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-aleatoric <- bdl$aleatoric_uncertainty(predictions)
-} # }
-
-
-## ------------------------------------------------
-## Method `BayesianDeepLearning$total_uncertainty`
-## ------------------------------------------------
-
-if (FALSE) { # \dontrun{
-total <- bdl$total_uncertainty(predictions)
-} # }
-```

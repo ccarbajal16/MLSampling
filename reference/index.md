@@ -2,17 +2,15 @@
 
 ## Main Interface
 
-Primary entry point for the MLSampling framework. Use
-[`create_ml_sampling_tool()`](https://ccarbajal16.github.io/MLSampling/reference/create_ml_sampling_tool.md)
-to create a fully configured `MLSampling` R6 instance that integrates
-BDL, RF, UDL, UFN, and ensemble optimization methods.
+Primary entry point for supported spatial designs and measured
+comparison methods.
 
 - [`MLSampling`](https://ccarbajal16.github.io/MLSampling/reference/MLSampling.md)
   : MLSampling
 - [`create_ml_sampling_tool()`](https://ccarbajal16.github.io/MLSampling/reference/create_ml_sampling_tool.md)
   : Create Enhanced ML Sampling Tool
 - [`SoilSamplingTool`](https://ccarbajal16.github.io/MLSampling/reference/SoilSamplingTool.md)
-  : Legacy SoilSamplingTool Class (Deprecated)
+  : Legacy SoilSamplingTool Class
 - [`create_soil_sampling_tool()`](https://ccarbajal16.github.io/MLSampling/reference/create_soil_sampling_tool.md)
   : Create default SoilSamplingTool instance (Deprecated)
 
@@ -175,7 +173,7 @@ here for developer reference.
 - [`ResourceManager`](https://ccarbajal16.github.io/MLSampling/reference/ResourceManager.md)
   : ResourceManager
 - [`SoilSamplingTool`](https://ccarbajal16.github.io/MLSampling/reference/SoilSamplingTool.md)
-  : Legacy SoilSamplingTool Class (Deprecated)
+  : Legacy SoilSamplingTool Class
 - [`SpatialAnalysisEngine`](https://ccarbajal16.github.io/MLSampling/reference/SpatialAnalysisEngine.md)
   : SpatialAnalysisEngine
 - [`SpatialError()`](https://ccarbajal16.github.io/MLSampling/reference/SpatialError.md)

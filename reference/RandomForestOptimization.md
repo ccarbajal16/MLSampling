@@ -125,7 +125,7 @@ using Random Forest
       field_data,
       n_new_samples,
       candidate_points = NULL,
-      strategy = "importance"
+      strategy = "uncertainty"
     )
 
 #### Arguments
@@ -144,7 +144,9 @@ using Random Forest
 
 - `strategy`:
 
-  Sampling strategy ("importance", "uncertainty", "hybrid")
+  Importance-weighted predictor novelty, between-tree disagreement, or
+  an equal-rank combination ("importance", "uncertainty", or "hybrid").
+  Disagreement is not a calibrated interval.
 
 #### Returns
 

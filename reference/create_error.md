@@ -22,6 +22,10 @@ create_error(message, class, call = sys.call(-1), ...)
 
   Call expression
 
+- ...:
+
+  Additional named fields stored on the condition.
+
 ## Value
 
 error condition object

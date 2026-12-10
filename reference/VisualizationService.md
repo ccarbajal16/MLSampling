@@ -90,7 +90,7 @@ List with success status and plot object Plot Feature Importance
 
 - `importance_scores`:
 
-  Named numeric vector of importance scores
+  Named numeric vector or data frame with feature and importance columns
 
 - `output_path`:
 

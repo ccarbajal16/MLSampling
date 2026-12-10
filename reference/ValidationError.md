@@ -7,3 +7,13 @@ Data Validation Error
 ``` r
 ValidationError(message, ...)
 ```
+
+## Arguments
+
+- message:
+
+  Error message
+
+- ...:
+
+  Optional call and additional named fields stored on the condition.

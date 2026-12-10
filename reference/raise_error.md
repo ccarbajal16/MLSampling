@@ -17,3 +17,8 @@ raise_error(message, type = "MLSamplingError", ...)
 - type:
 
   Error type (e.g., "MLSamplingError", "BDLError")
+
+- ...:
+
+  Optional call and additional named fields passed to the condition
+  constructor.

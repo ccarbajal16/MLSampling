@@ -7,3 +7,13 @@ Random Forest Optimization Error
 ``` r
 RFError(message, ...)
 ```
+
+## Arguments
+
+- message:
+
+  Error message
+
+- ...:
+
+  Optional call and additional named fields stored on the condition.

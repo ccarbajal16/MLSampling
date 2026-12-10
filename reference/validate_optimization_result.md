@@ -22,6 +22,10 @@ validate_optimization_result(
 
   Logical for strict validation
 
+- skip_ml:
+
+  If true, validate only the legacy result structure.
+
 ## Value
 
 Validation results
