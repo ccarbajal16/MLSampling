@@ -18,11 +18,11 @@ field <- list(boundary = boundary, covariates = covariate)
 tool <- create_ml_sampling_tool(interactive = FALSE)
 ```
 
-    ## [2026-12-10 05:03:06] INFO: Configuration updated successfully 
-    ## [2026-12-10 05:03:06] INFO: ConfigManager initialized with constitutional compliance 
-    ## [2026-12-10 05:03:06] INFO: Configuration updated successfully 
-    ## [2026-12-10 05:03:06] INFO: BenchmarkingService initialized with 3 algorithms, 3 datasets 
-    ## [2026-12-10 05:03:07] INFO: MLSampling initialized with constitutional compliance and advanced ML modules
+    ## [2026-12-10 05:08:10] INFO: Configuration updated successfully 
+    ## [2026-12-10 05:08:10] INFO: ConfigManager initialized with constitutional compliance 
+    ## [2026-12-10 05:08:10] INFO: Configuration updated successfully 
+    ## [2026-12-10 05:08:10] INFO: BenchmarkingService initialized with 3 algorithms, 3 datasets 
+    ## [2026-12-10 05:08:11] INFO: MLSampling initialized with constitutional compliance and advanced ML modules
 
 The greedy design spreads points geometrically. The random design is a
 baseline. Comparison measures nearest-sample distance, separation and
@@ -36,8 +36,8 @@ designs <- tool$compare_models(field, n_new_samples = 5,
                                n_iterations = 1)
 ```
 
-    ## [2026-12-10 05:03:07] INFO: Starting model comparison with 2 algorithms 
-    ## [2026-12-10 05:03:08] INFO: Model comparison completed in 0.29 seconds
+    ## [2026-12-10 05:08:11] INFO: Starting model comparison with 2 algorithms 
+    ## [2026-12-10 05:08:12] INFO: Model comparison completed in 0.25 seconds
 
 ``` r
 
@@ -45,8 +45,8 @@ designs$comparison_matrix
 ```
 
     ##   algorithm spatial_balance elapsed_seconds
-    ## 1    greedy       1.0000000           0.140
-    ## 2    random       0.9218844           0.085
+    ## 1    greedy       1.0000000           0.120
+    ## 2    random       0.9218844           0.071
 
 The Random Forest path estimates tree disagreement to rank new sites.
 Its out-of-bag diagnostics are not an independent spatial validation and
@@ -60,7 +60,7 @@ samples$response <- 2 * samples$x - samples$y + stats::rnorm(nrow(samples), sd =
 rf <- tool$run_rf_optimization(field, samples, n_new_samples = 5)
 ```
 
-    ## [2026-12-10 05:03:08] INFO: Starting RF optimization
+    ## [2026-12-10 05:08:12] INFO: Starting RF optimization
 
 ``` r
 

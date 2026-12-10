@@ -60,7 +60,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Spatial sampling design with MLSampling</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/ccarbajal16/MLSampling/blob/v0.1.0/vignettes/spatial-design-basics.Rmd" class="external-link"><code>vignettes/spatial-design-basics.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/ccarbajal16/MLSampling/blob/master/vignettes/spatial-design-basics.Rmd" class="external-link"><code>vignettes/spatial-design-basics.Rmd</code></a></small>
       <div class="d-none name"><code>spatial-design-basics.Rmd</code></div>
     </div>
 
@@ -80,11 +80,11 @@ demonstrates the interface, not field validation.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">covariate</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"gradient"</span></span>
 <span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>boundary <span class="op">=</span> <span class="va">boundary</span>, covariates <span class="op">=</span> <span class="va">covariate</span><span class="op">)</span></span>
 <span><span class="va">tool</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/create_ml_sampling_tool.html">create_ml_sampling_tool</a></span><span class="op">(</span>interactive <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## [2026-12-10 05:03:06] INFO: Configuration updated successfully </span></span>
-<span><span class="co">## [2026-12-10 05:03:06] INFO: ConfigManager initialized with constitutional compliance </span></span>
-<span><span class="co">## [2026-12-10 05:03:06] INFO: Configuration updated successfully </span></span>
-<span><span class="co">## [2026-12-10 05:03:06] INFO: BenchmarkingService initialized with 3 algorithms, 3 datasets </span></span>
-<span><span class="co">## [2026-12-10 05:03:07] INFO: MLSampling initialized with constitutional compliance and advanced ML modules</span></span></code></pre>
+<pre><code><span><span class="co">## [2026-12-10 05:08:10] INFO: Configuration updated successfully </span></span>
+<span><span class="co">## [2026-12-10 05:08:10] INFO: ConfigManager initialized with constitutional compliance </span></span>
+<span><span class="co">## [2026-12-10 05:08:10] INFO: Configuration updated successfully </span></span>
+<span><span class="co">## [2026-12-10 05:08:10] INFO: BenchmarkingService initialized with 3 algorithms, 3 datasets </span></span>
+<span><span class="co">## [2026-12-10 05:08:11] INFO: MLSampling initialized with constitutional compliance and advanced ML modules</span></span></code></pre>
 <p>The greedy design spreads points geometrically. The random design is
 a baseline. Comparison measures nearest-sample distance, separation and
 elapsed time; it does not measure prediction quality.</p>
@@ -93,13 +93,13 @@ elapsed time; it does not measure prediction quality.</p>
 <span><span class="va">designs</span> <span class="op">&lt;-</span> <span class="va">tool</span><span class="op">$</span><span class="fu">compare_models</span><span class="op">(</span><span class="va">field</span>, n_new_samples <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>                               algorithms <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"greedy"</span>, <span class="st">"random"</span><span class="op">)</span>,</span>
 <span>                               n_iterations <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## [2026-12-10 05:03:07] INFO: Starting model comparison with 2 algorithms </span></span>
-<span><span class="co">## [2026-12-10 05:03:08] INFO: Model comparison completed in 0.29 seconds</span></span></code></pre>
+<pre><code><span><span class="co">## [2026-12-10 05:08:11] INFO: Starting model comparison with 2 algorithms </span></span>
+<span><span class="co">## [2026-12-10 05:08:12] INFO: Model comparison completed in 0.25 seconds</span></span></code></pre>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">designs</span><span class="op">$</span><span class="va">comparison_matrix</span></span></code></pre></div>
 <pre><code><span><span class="co">##   algorithm spatial_balance elapsed_seconds</span></span>
-<span><span class="co">## 1    greedy       1.0000000           0.140</span></span>
-<span><span class="co">## 2    random       0.9218844           0.085</span></span></code></pre>
+<span><span class="co">## 1    greedy       1.0000000           0.120</span></span>
+<span><span class="co">## 2    random       0.9218844           0.071</span></span></code></pre>
 <p>The Random Forest path estimates tree disagreement to rank new sites.
 Its out-of-bag diagnostics are not an independent spatial validation and
 its disagreement score is not a calibrated prediction interval.</p>
@@ -108,7 +108,7 @@ its disagreement score is not a calibrated prediction interval.</p>
 <span><span class="va">samples</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">cells</span><span class="op">[</span><span class="va">indices</span>, <span class="fl">1</span><span class="op">]</span>, y <span class="op">=</span> <span class="va">cells</span><span class="op">[</span><span class="va">indices</span>, <span class="fl">2</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="va">samples</span><span class="op">$</span><span class="va">response</span> <span class="op">&lt;-</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">samples</span><span class="op">$</span><span class="va">x</span> <span class="op">-</span> <span class="va">samples</span><span class="op">$</span><span class="va">y</span> <span class="op">+</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">samples</span><span class="op">)</span>, sd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">rf</span> <span class="op">&lt;-</span> <span class="va">tool</span><span class="op">$</span><span class="fu">run_rf_optimization</span><span class="op">(</span><span class="va">field</span>, <span class="va">samples</span>, n_new_samples <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## [2026-12-10 05:03:08] INFO: Starting RF optimization</span></span></code></pre>
+<pre><code><span><span class="co">## [2026-12-10 05:08:12] INFO: Starting RF optimization</span></span></code></pre>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rf</span><span class="op">$</span><span class="va">model_performance</span></span></code></pre></div>
 <pre><code><span><span class="co">## $rmse</span></span>

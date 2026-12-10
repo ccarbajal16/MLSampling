@@ -59,55 +59,146 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header">
-<img src="logo.png" class="logo" alt=""><h1 id="mlsampling">MLSampling<a class="anchor" aria-label="anchor" href="#mlsampling"></a>
+<img src="logo.png" class="logo" alt=""><h1 id="mlsampling-">MLSampling <a class="anchor" aria-label="anchor" href="#mlsampling-"></a>
 </h1>
 </div>
-<p>MLSampling proposes field sampling locations inside a study polygon. It includes geometric and random designs, covariate-based spreading, and Random Forest ranking. Design comparisons use measured distances and elapsed time.</p>
+<p><a href="https://github.com/ccarbajal16/MLSampling/releases/latest" class="external-link"><img src="https://img.shields.io/github/v/release/ccarbajal16/MLSampling" alt="Latest release"></a> <a href="https://github.com/ccarbajal16/MLSampling/blob/master/LICENSE.md" class="external-link"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a> <a href="https://github.com/ccarbajal16/MLSampling/blob/master/DESCRIPTION" class="external-link"><img src="https://img.shields.io/badge/R-%E2%89%A5%204.3-276DC3?logo=r&amp;logoColor=white" alt="R 4.3 or later"></a> <a href="https://github.com/ccarbajal16/MLSampling/actions/workflows/pkgdown.yml" class="external-link"><img src="https://github.com/ccarbajal16/MLSampling/actions/workflows/pkgdown.yml/badge.svg?branch=master" alt="Documentation build"></a></p>
+<p><strong>Plan where to sample next.</strong> MLSampling is an R package for choosing field sampling sites inside a study boundary. Use it to spread points across a field, cover variation in raster covariates, or prioritize new samples when you already have field measurements.</p>
+<p>For example, a soil survey team with terrain rasters and a limited sampling budget can compare a design that spreads points across the field with a random baseline before deciding where to go. With existing soil measurements, the team can also use Random Forest to prioritize areas where trees disagree in their predictions.</p>
+<p><a href="https://ccarbajal16.github.io/MLSampling/articles/spatial-design-basics.html">Getting started</a> · <a href="https://ccarbajal16.github.io/MLSampling/reference/index.html">Function reference</a> · <a href="https://github.com/ccarbajal16/MLSampling/releases/latest" class="external-link">Release notes</a></p>
 <div class="section level2">
-<h2 id="install-the-development-version">Install the development version<a class="anchor" aria-label="anchor" href="#install-the-development-version"></a>
+<h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
+<p>Requires <strong>R 4.3.0 or later</strong>. The commands below install the stable release, <code>v0.1.0</code>.</p>
+<div class="section level3">
+<h3 id="from-github-with-pak-recommended">From GitHub with pak (recommended)<a class="anchor" aria-label="anchor" href="#from-github-with-pak-recommended"></a>
+</h3>
+<p><code>pak</code> installs the tagged release and resolves its R package dependencies.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"ccarbajal16/MLSampling"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="co"># Run once if pak is not installed:</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pak"</span><span class="op">)</span></span>
+<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pkg_install.html" class="external-link">pkg_install</a></span><span class="op">(</span><span class="st">"ccarbajal16/MLSampling@v0.1.0"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="from-github-with-remotes-or-devtools">From GitHub with remotes or devtools<a class="anchor" aria-label="anchor" href="#from-github-with-remotes-or-devtools"></a>
+</h3>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Run once if remotes is not installed:</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"ccarbajal16/MLSampling@v0.1.0"</span><span class="op">)</span></span></code></pre></div>
+<p>If you already use <code>devtools</code>, the equivalent command is <code>devtools::install_github("ccarbajal16/MLSampling@v0.1.0")</code>.</p>
+</div>
+<div class="section level3">
+<h3 id="from-a-local-source-package-base-r-no-installer-add-on">From a local source package (base R, no installer add-on)<a class="anchor" aria-label="anchor" href="#from-a-local-source-package-base-r-no-installer-add-on"></a>
+</h3>
+<p>If you already have a built <code>MLSampling_0.1.0.tar.gz</code>, skip to the R command below. Otherwise, build it from the tagged source in a terminal with Git and R on your path:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">git</span> clone <span class="at">--depth</span> 1 <span class="at">--branch</span> v0.1.0 https://github.com/ccarbajal16/MLSampling.git</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="ex">R</span> CMD build <span class="at">--no-build-vignettes</span> MLSampling</span></code></pre></div>
+<p>Then run this in R from the directory containing the archive, or supply its full path:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"MLSampling_0.1.0.tar.gz"</span>, repos <span class="op">=</span> <span class="cn">NULL</span>, type <span class="op">=</span> <span class="st">"source"</span><span class="op">)</span></span></code></pre></div>
+<p>Install the required R dependencies listed in <a href="https://github.com/ccarbajal16/MLSampling/blob/v0.1.0/DESCRIPTION" class="external-link">DESCRIPTION</a> first. With <code>repos = NULL</code>, R does not fetch missing dependencies. Use the archive produced by <code>R CMD build</code>, rather than GitHub’s automatic <strong>Source code</strong> archive, for this command.</p>
+<p><strong>Verify the installation</strong> with <code>packageVersion("MLSampling")</code>. For the development branch, omit <code>@v0.1.0</code> from the <code>pak</code>, <code>remotes</code>, or <code>devtools</code> command. Use <code>install.packages("MLSampling")</code> for a CRAN installation only once CRAN lists the package.</p>
+</div>
 </div>
 <div class="section level2">
-<h2 id="try-a-small-spatial-design">Try a small spatial design<a class="anchor" aria-label="anchor" href="#try-a-small-spatial-design"></a>
+<h2 id="choose-a-sampling-design">Choose a sampling design<a class="anchor" aria-label="anchor" href="#choose-a-sampling-design"></a>
 </h2>
-<p>This synthetic example demonstrates the interface, not accuracy in a field.</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr>
+<th>Your goal</th>
+<th>Start with</th>
+<th>What it prioritizes</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Spread points across the study area</td>
+<td><strong>Greedy maximin</strong></td>
+<td>Geographic separation. Bounded genetic search and simulated annealing offer alternative searches.</td>
+</tr>
+<tr>
+<td>Cover a range of environmental conditions</td>
+<td><strong>Covariate maximin</strong></td>
+<td>Separation in standardized numeric predictor space, such as terrain covariates. Available through the legacy UFN interface; no neural network is fitted.</td>
+</tr>
+<tr>
+<td>Prioritize new sites after collecting field measurements</td>
+<td><strong>Random Forest</strong></td>
+<td>Disagreement among trees, novelty in predictor space, or a combination of their ranks.</td>
+</tr>
+<tr>
+<td>Check whether a more complex design improves coverage</td>
+<td><strong>Random baseline</strong></td>
+<td>A reference design to compare against with the same number of sites.</td>
+</tr>
+</tbody>
+</table>
+<p>The core inputs are a study polygon (<code>sf</code>), numeric raster covariates (<code>terra</code>) and a sampling budget. Use a consistent coordinate reference system across inputs. For Random Forest, also supply existing sample coordinates and a measured response.</p>
+</div>
+<div class="section level2">
+<h2 id="quick-start-plan-five-new-sites">Quick start: plan five new sites<a class="anchor" aria-label="anchor" href="#quick-start-plan-five-new-sites"></a>
+</h2>
+<p>This runnable example uses a synthetic 100 m × 100 m field. It shows how to use the package, not how well it predicts soil properties in a real field.</p>
+<div class="section level3">
+<h3 id="id_1-set-up-a-study-boundary-and-raster">1. Set up a study boundary and raster<a class="anchor" aria-label="anchor" href="#id_1-set-up-a-study-boundary-and-raster"></a>
+</h3>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ccarbajal16.github.io/MLSampling/">MLSampling</a></span><span class="op">)</span></span>
-<span></span>
 <span><span class="va">outline</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">100</span>, <span class="fl">0</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">100</span>, <span class="fl">100</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">study</span> <span class="op">&lt;-</span> <span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/sf.html" class="external-link">st_sf</a></span><span class="op">(</span>geometry <span class="op">=</span> <span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/sfc.html" class="external-link">st_sfc</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st.html" class="external-link">st_polygon</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">outline</span><span class="op">)</span><span class="op">)</span>, crs <span class="op">=</span> <span class="fl">32618</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">gradient</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/rast.html" class="external-link">rast</a></span><span class="op">(</span>nrows <span class="op">=</span> <span class="fl">25</span>, ncols <span class="op">=</span> <span class="fl">25</span>, xmin <span class="op">=</span> <span class="fl">0</span>, xmax <span class="op">=</span> <span class="fl">100</span>,</span>
+<span><span class="va">boundary</span> <span class="op">&lt;-</span> <span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/sf.html" class="external-link">st_sf</a></span><span class="op">(</span>geometry <span class="op">=</span> <span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/sfc.html" class="external-link">st_sfc</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st.html" class="external-link">st_polygon</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">outline</span><span class="op">)</span><span class="op">)</span>, crs <span class="op">=</span> <span class="fl">32618</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">covariate</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/rast.html" class="external-link">rast</a></span><span class="op">(</span>nrows <span class="op">=</span> <span class="fl">25</span>, ncols <span class="op">=</span> <span class="fl">25</span>, xmin <span class="op">=</span> <span class="fl">0</span>, xmax <span class="op">=</span> <span class="fl">100</span>,</span>
 <span>                        ymin <span class="op">=</span> <span class="fl">0</span>, ymax <span class="op">=</span> <span class="fl">100</span>, crs <span class="op">=</span> <span class="st">"EPSG:32618"</span><span class="op">)</span></span>
-<span><span class="va">xy</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/xyCellFrom.html" class="external-link">xyFromCell</a></span><span class="op">(</span><span class="va">gradient</span>, <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">ncell</a></span><span class="op">(</span><span class="va">gradient</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/values.html" class="external-link">values</a></span><span class="op">(</span><span class="va">gradient</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">xy</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">xy</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">gradient</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"gradient"</span></span>
-<span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>boundary <span class="op">=</span> <span class="va">study</span>, covariates <span class="op">=</span> <span class="va">gradient</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">tool</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/create_ml_sampling_tool.html">create_ml_sampling_tool</a></span><span class="op">(</span>interactive <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">104</span><span class="op">)</span></span>
+<span><span class="va">cells</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/xyCellFrom.html" class="external-link">xyFromCell</a></span><span class="op">(</span><span class="va">covariate</span>, <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">ncell</a></span><span class="op">(</span><span class="va">covariate</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/values.html" class="external-link">values</a></span><span class="op">(</span><span class="va">covariate</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">cells</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">cells</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">covariate</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"gradient"</span></span>
+<span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>boundary <span class="op">=</span> <span class="va">boundary</span>, covariates <span class="op">=</span> <span class="va">covariate</span><span class="op">)</span></span>
+<span><span class="va">tool</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/create_ml_sampling_tool.html">create_ml_sampling_tool</a></span><span class="op">(</span>interactive <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="id_2-compare-a-spread-out-design-with-a-random-baseline">2. Compare a spread-out design with a random baseline<a class="anchor" aria-label="anchor" href="#id_2-compare-a-spread-out-design-with-a-random-baseline"></a>
+</h3>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">104</span><span class="op">)</span></span>
 <span><span class="va">designs</span> <span class="op">&lt;-</span> <span class="va">tool</span><span class="op">$</span><span class="fu">compare_models</span><span class="op">(</span><span class="va">field</span>, n_new_samples <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>                               algorithms <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"greedy"</span>, <span class="st">"random"</span><span class="op">)</span>,</span>
 <span>                               n_iterations <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">designs</span><span class="op">$</span><span class="va">comparison_matrix</span></span></code></pre></div>
-<p>See the <a href="vignettes/spatial-design-basics.Rmd">spatial design vignette</a> for a Random Forest example using a response column measured at existing sites.</p>
+<p>The comparison reports spatial distances, site separation and elapsed time. Balance those results against practical constraints such as site access before using the design in the field.</p>
+</div>
+<div class="section level3">
+<h3 id="id_3-rank-new-sites-using-existing-measurements">3. Rank new sites using existing measurements<a class="anchor" aria-label="anchor" href="#id_3-rank-new-sites-using-existing-measurements"></a>
+</h3>
+<p>Here the existing responses are simulated. For field data with several numeric columns, pass <code>target_variable</code> explicitly to name the response you intend to model.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">indices</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample.int</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">cells</span><span class="op">)</span>, <span class="fl">35</span><span class="op">)</span></span>
+<span><span class="va">samples</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">cells</span><span class="op">[</span><span class="va">indices</span>, <span class="fl">1</span><span class="op">]</span>, y <span class="op">=</span> <span class="va">cells</span><span class="op">[</span><span class="va">indices</span>, <span class="fl">2</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">samples</span><span class="op">$</span><span class="va">response</span> <span class="op">&lt;-</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">samples</span><span class="op">$</span><span class="va">x</span> <span class="op">-</span> <span class="va">samples</span><span class="op">$</span><span class="va">y</span> <span class="op">+</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">samples</span><span class="op">)</span>, sd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
+<span><span class="va">rf</span> <span class="op">&lt;-</span> <span class="va">tool</span><span class="op">$</span><span class="fu">run_rf_optimization</span><span class="op">(</span><span class="va">field</span>, <span class="va">samples</span>, n_new_samples <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span><span class="va">rf</span><span class="op">$</span><span class="va">model_performance</span></span>
+<span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_coordinates.html" class="external-link">st_coordinates</a></span><span class="op">(</span><span class="va">rf</span><span class="op">$</span><span class="va">selected_locations</span><span class="op">)</span></span></code></pre></div>
+</div>
 </div>
 <div class="section level2">
-<h2 id="choosing-a-method">Choosing a method<a class="anchor" aria-label="anchor" href="#choosing-a-method"></a>
+<h2 id="interpret-the-results">Interpret the results<a class="anchor" aria-label="anchor" href="#interpret-the-results"></a>
 </h2>
 <ul>
 <li>
-<strong>Geometric design and random baseline:</strong> greedy maximin, bounded genetic search, simulated annealing, and random selection. Use the random baseline when comparing alternatives.</li>
+<strong>Design scores describe the placement of sites.</strong> They do not measure map accuracy. Use independent spatial validation to evaluate predictive performance.</li>
 <li>
-<strong>Covariate design:</strong> maximin spread in standardized numeric predictor space. This is the non-neural implementation retained under the legacy UFN name.</li>
+<strong>Random Forest disagreement is a ranking score</strong>, not a calibrated prediction interval. Out-of-bag diagnostics do not replace spatial validation.</li>
 <li>
-<strong>Random Forest:</strong> tree disagreement by default; predictor novelty weighted by feature importance or a hybrid rank are also available internally. Tree disagreement is not a calibrated interval. Out-of-bag model metrics are not independent spatial validation.</li>
-<li>
-<strong>Prediction uncertainty:</strong> the legacy BDL interface uses a fitted linear model. It does not fit a neural model.</li>
+<strong>Version 0.1.0 focuses on verified methods.</strong> It does not train neural networks or interpolate uncertainty rasters. The legacy BDL interface fits a linear model. The <a href="https://github.com/ccarbajal16/MLSampling/blob/master/.github/archive/README-legacy.md" class="external-link">archived README</a> describes earlier prototypes, not current functionality.</li>
 </ul>
-<p>For analysis, use independent spatial validation when evaluating predictive performance. Design scores alone describe the candidate locations, not the accuracy of a soil map or the reliability of estimated effects.</p>
-<p>Neural training, Monte Carlo dropout, variational inference, standalone synthetic benchmark reports, parallel comparison, and uncertainty-raster interpolation are not implemented. The <a href="archive/README-legacy.html">historical README</a> describes exploratory prototypes, not current capabilities.</p>
+</div>
+<div class="section level2">
+<h2 id="license-and-feedback">License and feedback<a class="anchor" aria-label="anchor" href="#license-and-feedback"></a>
+</h2>
+<p>MLSampling is developed by Carlos Carbajal and released under the <a href="https://github.com/ccarbajal16/MLSampling/blob/master/LICENSE.md" class="external-link">MIT license</a>. To report a problem, <a href="https://github.com/ccarbajal16/MLSampling/issues" class="external-link">open a GitHub issue</a> with the package version and a minimal example.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
